@@ -150,7 +150,7 @@ async function fetchJSON(url, opts = {}) {
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), opts.timeout || 12000);
+    const timer = setTimeout(() => ctrl.abort(), opts.timeout || 8000);
     const t0 = performance.now();
     try {
       const r = await fetch(url, { ...opts, signal: ctrl.signal, headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
@@ -296,6 +296,7 @@ const MODE_LABEL = { mtr: "港鐵", lrt: "輕鐵", mtrbus: "港鐵巴士", kmb: 
 const MODE_ICON = { mtr: "🚇", lrt: "🚈", mtrbus: "🚐", kmb: "🚌", ctb: "🚍" };
 function allStops() {
   if (S._stops) return S._stops;
+  if (!S.data.rail || !S.data.kmb || !S.data.ctb) return [];
   const out = [], { rail, kmb, ctb } = S.data;
   for (const [code, s] of Object.entries(rail.stations))
     if (s.lat) out.push({ key: "mtr:" + code, mode: "mtr", id: code, tc: s.tc + "站", en: s.en + " Station", lat: s.lat, lon: s.lon });
@@ -486,7 +487,7 @@ class MiniMap {
     return { lat, lon };
   }
   render() {
-    if (!this.el.clientWidth) return;
+    if (!this.el.clientWidth || this.el.closest(".collapsed")) return; // 摺疊/隱藏唔載入圖磚，展開先載
     const z = this.zoom, c = this.projectRaw(this.center);
     const x0 = Math.floor((c.x - this.el.clientWidth / 2) / 256), x1 = Math.floor((c.x + this.el.clientWidth / 2) / 256);
     const y0 = Math.floor((c.y - this.el.clientHeight / 2) / 256), y1 = Math.floor((c.y + this.el.clientHeight / 2) / 256);
@@ -644,7 +645,7 @@ async function renderHero() {
   el.innerHTML = `<div class="fineprint">${t("nearestStation")} · ${MODE_LABEL[first.mode]}</div>
     <div class="big">${esc(nameOf(first))}</div>
     <div>${t("walk")} ${L.fmtDist(first.dist)} · ${t("walk")}約 ${Math.max(1, Math.round(L.walkMinutes(first.dist)))} ${t("minutes")}</div>
-    <div id="hero-eta"><p class="fineprint">${t("statusLoading")}</p></div>`;
+    <div id="hero-eta"><p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p></div>`;
   const heroPart = await stopEtas(first);
   const { list, at, error } = heroPart;
   const groups = groupEtas(list, 3).slice(0, S.mode === "simple" ? 2 : 4);
@@ -696,7 +697,7 @@ async function renderNearby() {
         <span class="dist">${t("walk")} ${L.fmtDist(c.dist)} · 約 ${Math.max(1, Math.round(L.walkMinutes(c.dist)))} ${t("minutes")}</span>
         <span class="next-fast" data-next>…</span><span class="fold-arrow" aria-hidden="true">${open ? "▾" : "▸"}</span></span>
       </button>
-      <div class="card-body" ${open ? "" : "hidden"}><div class="card-eta"><p class="fineprint">${t("statusLoading")}</p></div>
+      <div class="card-body" ${open ? "" : "hidden"}><div class="card-eta"><p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p></div>
       <button class="mini-btn" data-open-sheet="${i}">${tri("全部班次／收藏／規劃","全部班次／收藏／规划","All departures / save / plan")} ›</button></div></div>`;
     }).join("");
     el.querySelectorAll("[data-fold]").forEach(b => b.onclick = () => {
@@ -716,7 +717,8 @@ async function renderNearby() {
     const c = nearbyCards[+b.dataset.openSheet]; openStopSheet(c.stops[0], c);
   });
   renderGlance();
-  for (let _b = 0; _b < nearbyCards.length; _b += 4) await Promise.all(nearbyCards.slice(_b, _b + 4).map(async (c, _j) => { const i = _b + _j;
+  const fillCards = async (fromIdx, toIdx) => {
+  for (let _b = fromIdx; _b < toIdx; _b += 4) await Promise.all(nearbyCards.slice(_b, Math.min(_b + 4, toIdx)).map(async (c, _j) => { const i = _b + _j;
     const parts = await Promise.all(c.stops.map(s => stopEtas(s)));
     const list = L.mergeJointEtas(parts.flatMap(p => p.list)).sort((a, b) => new Date(a.eta) - new Date(b.eta));
     c.etas = list; c.at = Math.min(...parts.map(p => p.at)); c.error = parts.every(p => p.error); c.parts = parts;
@@ -745,6 +747,10 @@ async function renderNearby() {
         `${esc(c.tc)} ${esc(list[0].route)} ${esc(L.fmtEta(L.displayMins(list[0]), S.lang))}`,
         [{ label: S.lang === "en" ? "View" : "查看", fn: () => openStopSheet(c.stops[0]) }]);
   }));
+  };
+  await fillCards(0, Math.min(6, nearbyCards.length));
+  if (nearbyCards.length > 6)
+    (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => fillCards(6, nearbyCards.length));
   if (S.nearbySort === "earliest") {
     const sorted = [...nearbyCards].sort((a, b) => (a.earliestArrival ?? 999) - (b.earliestArrival ?? 999) || a.dist - b.dist);
     sorted.map(c => el.querySelector(`[data-card="${nearbyCards.indexOf(c)}"]`)).forEach(n => n && el.appendChild(n));
@@ -856,14 +862,20 @@ async function renderGlance() {
     list.innerHTML = `<p class="fineprint">⚡ ${tri("附近最近到站載入中…","附近最近到站载入中…","Loading nearest departures…")}</p>`;
     const top = cards.slice(0, 10);
     const all = [], allParts = [];
-    for (let b = 0; b < top.length; b += 4) {
-      const parts = await Promise.all(top.slice(b, b + 4).map(async c => {
+    for (let b = 0; b < top.length; b += 5) {
+      const parts = await Promise.all(top.slice(b, b + 5).map(async c => {
         const ps = await Promise.all(c.stops.map(x => stopEtas(x)));
         allParts.push(...ps);
         return { c, list: L.mergeJointEtas(ps.flatMap(x => x.list)) };
       }));
       for (const { c, list: l } of parts) for (const e of l.slice(0, 6))
         all.push({ ...e, card: c, dist: c.dist, mins: L.displayMins(e) });
+      // 漸進顯示：第一批到先出，唔等全部查完先有畫面（下面完整版會覆蓋）
+      if (b === 0 && all.length) {
+        const early = [...all].filter(e => e.mins !== null && e.mins !== undefined)
+          .sort((a, x) => a.mins - x.mins).slice(0, 10);
+        renderGlanceHero(early.find(e => e.card.key === cards[0].key) || early[0], allParts);
+      }
     }
     const seen = new Set();
     const sorted = all.filter(e => e.mins !== null && e.mins !== undefined)
@@ -888,7 +900,7 @@ async function renderGlance() {
     S.glanceIdx = i;
     strip.querySelectorAll("[data-glance]").forEach((b, j) => b.setAttribute("aria-selected", j === i));
     const c = cards[i], walk = L.walkMinutes(c.dist);
-    list.innerHTML = `<p class="fineprint">${t("statusLoading")}</p>`;
+    list.innerHTML = `<p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p>`;
     const parts = await Promise.all(c.stops.map(x => stopEtas(x)));
     const etas = L.mergeJointEtas(parts.flatMap(x => x.list)).sort((a, b) => new Date(a.eta) - new Date(b.eta));
     const groups = groupEtas(etas, 3).slice(0, 6);
@@ -904,9 +916,19 @@ async function renderGlance() {
 /* ---------- 車務狀況 / 事故 / 天氣 ---------- */
 let trafficNews = store.get("trafficCache", { news: [], at: 0 }).news || [];
 let trafficState = { ok: null, at: 0, lastOkAt: store.get("trafficCache", { at: 0 }).at || 0 };
-async function loadStatus() {
+let trafficInflight = null;
+function loadStatus() {
+  if (trafficInflight) return trafficInflight;
+  trafficInflight = loadStatusInner().finally(() => { trafficInflight = null; });
+  return trafficInflight;
+}
+async function loadStatusInner() {
   try {
-    const r = await fetch(API.traffic);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000); // 逾時快速失敗，唔准無限「載入中」
+    let r;
+    try { r = await fetch(API.traffic, { signal: ctrl.signal }); }
+    finally { clearTimeout(timer); }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const text = await r.text();
     const doc = new DOMParser().parseFromString(text, "text/xml");
@@ -1137,7 +1159,7 @@ async function openStopSheet(stop, card) {
   openSheet(nameOf(stop), `
     <div class="chips">${uniqModes(stops).map(m => `<span class="mode-badge m-${m}">${MODE_LABEL[m]}</span>`).join("")}
       ${dist !== null ? `<span class="dist">${t("walk")} ${L.fmtDist(dist)} · 約 ${Math.max(1, Math.round(L.walkMinutes(dist)))} ${t("minutes")}</span>` : ""}</div>
-    <div id="stop-eta"><p class="fineprint">${t("statusLoading")}</p></div>
+    <div id="stop-eta"><p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p></div>
     <div class="chips">
       <button id="ss-fav">${isFav(stop.key) ? "★ " + t("unfav") : "☆ " + t("fav")}</button>
       <button id="ss-from">${t("setFrom")}</button><button id="ss-to">${t("setTo")}</button>
@@ -1315,7 +1337,7 @@ function openRouteSheet(op, route, dir = "O", serviceType = 1, focusStopId = nul
       sel = stop;
       body.querySelectorAll(".tl-stop").forEach((b, i) => b.classList.toggle("sel", info.stops[i] === stop));
       const box = body.querySelector("#rs-eta");
-      box.innerHTML = `<strong>${esc(S.lang === "en" ? stop.en : stop.tc)}</strong><p class="fineprint">${t("statusLoading")}</p>`;
+      box.innerHTML = `<strong>${esc(S.lang === "en" ? stop.en : stop.tc)}</strong><p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p>`;
       try {
         const list = await routeStopEta(op, route, dir, serviceType, stop);
         const walk = S.pos && stop.lat ? L.walkMinutes(L.haversine(S.pos, stop)) : null;
@@ -1405,6 +1427,7 @@ function searchLocal(q) {
   q = q.trim().toLowerCase(); if (!q) return [];
   const out = [];
   const { rail, kmb, ctb } = S.data;
+  if (!rail || !kmb || !ctb) return [];
   // 路線號碼
   const routeHits = new Set();
   for (const k of Object.keys(kmb.routes)) {
@@ -1433,12 +1456,14 @@ function searchLocal(q) {
   }
   return out.slice(0, 30);
 }
-async function suggestPlaces(q) {
+async function suggestPlaces(q, opts = {}) {
   const local = searchLocal(q).filter(x => x.type === "stop").slice(0, 6)
     .map(x => ({ label: nameOf(x.stop), sub: MODE_LABEL[x.stop.mode], lat: x.stop.lat, lon: x.stop.lon, stopKey: x.stop.key }));
   if (q.trim().length < 2) return local;
+  // 規劃解析：本地站名有命中即用，唔等 ALS 地址搜尋拖慢/掛起
+  if (opts.localFirst && local.length) return local;
   try {
-    const d = await fetchJSON(API.als(q), { headers: { Accept: "application/json", "Accept-Language": "zh-Hant" }, health: "als" });
+    const d = await fetchJSON(API.als(q), { timeout: opts.timeout || 5000, headers: { Accept: "application/json", "Accept-Language": "zh-Hant" }, health: "als" });
     const als = (d.SuggestedAddress || []).map(s => {
       const pa = s.Address.PremisesAddress, chi = pa.ChiPremisesAddress || {}, geo = pa.GeospatialInformation || {};
       const label = chi.BuildingName || ((chi.ChiStreet?.StreetName || "") + (chi.ChiStreet?.BuildingNoFrom || ""));
@@ -1533,7 +1558,7 @@ function waitEstimate(seq) {
   return 6;
 }
 function buildGraph(sort, penalize) {
-  const cacheKey = sort + "|" + S.pref + "|" + (penalize || "");
+  const cacheKey = sort + "|" + S.pref + "|" + (penalize ? [...penalize].sort().join(",") : "");
   if (graphCache?.key === cacheKey) return graphCache.graph;
   const graph = new Map();
   const add = (from, edge) => { if (!graph.has(from)) graph.set(from, []); graph.get(from).push(edge); };
@@ -1676,14 +1701,16 @@ async function planRoutes(from, to, sort) {
     transfer: p => p.transfers * 30 + p.total, cheap: p => p.fare * 4 + p.total * 0.5,
     access: p => p.transfers * 15 + p.walk * 2 + p.total }[sort];
   plans.sort((a, b) => key(a) - key(b));
-  // 第一程即時 ETA 校正等候
-  for (const p of plans.slice(0, 3)) {
+  // 第一程即時 ETA 校正等候：平行查＋4 秒上限，唔好逐個等拖死規劃
+  await Promise.all(plans.slice(0, 3).map(async p => {
     const first = p.legs.find(l => l.kind === "ride");
-    if (!first) continue;
+    if (!first) return;
     try {
       const stop = allStops().find(s => s.key === first.from.key) || first.from;
-      const { list } = await stopEtas({ ...stop, mode: first.seq.mode, id: first.from.id,
-        key: first.from.key, stopIds: [first.from.id] });
+      const { list } = await Promise.race([
+        stopEtas({ ...stop, mode: first.seq.mode, id: first.from.id,
+          key: first.from.key, stopIds: [first.from.id] }),
+        new Promise(res => setTimeout(() => res({ list: [] }), 4000))]);
       const match = list.filter(e => String(e.route) === String(first.seq.route) ||
         (first.seq.mode === "mtr" && e.line === first.seq.route));
       const walkBefore = p.legs.slice(0, p.legs.indexOf(first)).reduce((a, l) => a + l.min, 0);
@@ -1693,7 +1720,7 @@ async function planRoutes(from, to, sort) {
         p.total += p.liveWait - first.wait; first.wait = p.liveWait; first.liveEta = catchable.eta;
       }
     } catch {}
-  }
+  }));
   return plans;
 }
 
@@ -1813,8 +1840,7 @@ async function loadWeatherDetails() {
 async function openWeatherSheet() {
   openSheet("🌦 " + wxText("天氣資訊","天气资讯","Weather"),
     `<p class="fineprint">${wxText("載入天文台資料…","载入天文台资料…","Loading Observatory data…")}</p>`);
-  await loadWeather();
-  const detail = await loadWeatherDetails();
+  const [, detail] = await Promise.all([loadWeather(), loadWeatherDetails()]);
   const cur = weatherState.current;
   const rainRows = [...(cur?.rainfall || [])].sort((a, b) => (b.max || 0) - (a.max || 0));
   const rainMax = rainRows[0]?.max;
@@ -1931,28 +1957,6 @@ const HANDOFF = [
   ]},
 ];
 function handoffHtml(contextLabel) {
-  el.querySelector("#me-export").onclick = () => {
-    const data = { app: "TransitPulseHK", v: 1, favs: S.favs, places: S.places,
-      settings: { lang: S.lang, mode: S.mode, font: S.font, theme: S.theme, radius: S.radius, pref: S.pref } };
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    a.download = "transitpulse-saves.json"; a.click(); URL.revokeObjectURL(a.href);
-  };
-  const importFile = el.querySelector("#me-import-file");
-  el.querySelector("#me-import").onclick = () => importFile.click();
-  importFile.onchange = async () => {
-    try {
-      const data = JSON.parse(await importFile.files[0].text());
-      if (data.app !== "TransitPulseHK") throw new Error("bad file");
-      if (Array.isArray(data.favs)) { S.favs = data.favs; store.set("favs", S.favs); }
-      if (Array.isArray(data.places)) { S.places = data.places; store.set("places", S.places); }
-      const st = data.settings || {};
-      for (const k of ["lang", "mode", "font", "theme", "radius", "pref"])
-        if (st[k] !== undefined) { S[k] = st[k]; store.set(k, st[k]); }
-      applyPrefs(); renderAll(); renderMe();
-      toast(tri("已匯入收藏同設定", "已汇入收藏和设置", "Saves and settings imported"));
-    } catch { toast(tri("匯入失敗：檔案唔啱", "汇入失败：档案不对", "Import failed: wrong file")); }
-  };
   const hidden = store.get("handoffHidden", []);
   return `<div class="card"><div class="card-head"><strong>↗ 出行交接</strong>
     <span class="fineprint">${esc(contextLabel || "")}</span></div>
@@ -2044,50 +2048,127 @@ function planPointInput(inputId, sugId, which) {
     });
   }, 300));
 }
+let lastResolveSug = [];
 async function resolvePoint(which) {
   const point = which === "from" ? S.planFrom : S.planTo;
   const input = which === "from" ? $("#plan-from") : $("#plan-to");
-  if (point && point.label === input.value) return point;
-  if (which === "from" && (!input.value || /目前定位|Current/.test(input.value)) && S.pos)
+  const val = input.value.trim();
+  if (point && point.label === val) return point;
+  if (which === "from" && (!val || /目前定位|目前位置|Current/.test(val)) && S.pos)
     return { label: "目前定位", ...S.pos, isPos: true };
-  const sug = await suggestPlaces(input.value);
-  if (sug.length) { setPlanPoint(which, sug[0]); return sug[0]; }
+  if (!val) return null;
+  const sug = await suggestPlaces(val, { localFirst: true, timeout: 5000 });
+  lastResolveSug = sug;
+  if (sug.length) {
+    const top = sug[0], isAls = /ALS/.test(top.sub || "");
+    const overlap = [...val].some(ch => /[\u4e00-\u9fffA-Za-z0-9]/.test(ch) && top.label.includes(ch));
+    if (isAls && !overlap) return null; // ALS 模糊配到唔相干地點：唔自動用，列做建議俾用戶確認
+    setPlanPoint(which, top); return top;
+  }
   return null;
 }
+function planErrorHtml(msg, sugWhich) {
+  const sug = lastResolveSug || [];
+  return `<div class="card"><p class="warn-text">${esc(msg)}</p>` +
+    (sug.length ? `<p class="fineprint">${tri("係咪想去／由呢啲地點？撳一個：","是不是想去／由这些地点？按一个：","Did you mean one of these? Tap one:")}</p>
+      <div class="chips">${sug.slice(0, 6).map((x, i) =>
+        `<button data-plan-sug="${sugWhich}:${i}">📍 ${esc(x.label)} <small class="dist">${esc(x.sub || "")}</small></button>`).join("")}</div>` : "") +
+    `<div class="chips"><button class="primary" id="plan-retry">${tri("重試","重试","Retry")}</button></div></div>`;
+}
+function bindPlanError(box) {
+  const r = box.querySelector("#plan-retry");
+  if (r) r.onclick = () => runPlan();
+  box.querySelectorAll("[data-plan-sug]").forEach(b => b.onclick = () => {
+    const [which, i] = b.dataset.planSug.split(":");
+    const pt = (lastResolveSug || [])[+i];
+    if (pt) { setPlanPoint(which, pt); runPlan(); }
+  });
+}
+let planRunning = false;
 async function runPlan() {
-  const box = $("#plan-results");
-  box.innerHTML = `<div class="card"><p>${t("statusLoading")}</p></div>`;
-  await Promise.all([loadWeather(), loadData("fares").catch(() => {})]);
-  const from = await resolvePoint("from"), to = await resolvePoint("to");
-  if (!from || !to) {
-    box.innerHTML = `<div class="card"><p class="warn-text">${S.lang === "en"
-      ? "Could not resolve a place. Pick from suggestions so we do not guess wrong."
-      : "解析唔到地點，請喺建議清單揀，唔好估錯路線。"}</p></div>` + handoffHtml("");
-    bindHandoff(box, ""); return;
+  if (planRunning) return;
+  planRunning = true;
+  const box = $("#plan-results"), goBtn = $("#plan-go");
+  if (goBtn) goBtn.disabled = true;
+  const progress = msg => { box.innerHTML =
+    `<div class="card" role="status"><p>🧭 ${esc(msg)}</p>
+     <p class="fineprint">${tri("計算緊，唔使重複撳；超過 30 秒會自動停低講原因。","计算中，不用重复按；超过 30 秒会自动停下说明原因。","Working — no need to tap again; it stops with a reason after 30s.")}</p></div>`; };
+  const watchdog = new Promise((_, rej) =>
+    setTimeout(() => rej(new Error(tri("規劃逾時（網絡或數據太慢）","规划超时（网络或数据太慢）","Planning timed out (slow network/data)"))), 30000));
+  try {
+    await Promise.race([(async () => {
+      progress(tri("解析起點同終點…","解析起点和终点…","Resolving start and destination…"));
+      // 天氣/車費唔阻塞規劃：背景載入，1.5 秒未到就先算路線
+      loadWeather().catch(() => {});
+      const fromVal = $("#plan-from").value.trim(), toVal = $("#plan-to").value.trim();
+      if (!toVal) {
+        lastResolveSug = [];
+        box.innerHTML = planErrorHtml(tri("請先填終點（車站／地址／地點），或者撳「📍 目前位置」。","请先填终点（车站／地址／地点），或者按「📍 目前位置」。","Please enter a destination, or tap Current location."), "to") + handoffHtml("");
+        bindPlanError(box); bindHandoff(box, ""); $("#plan-to").focus(); return;
+      }
+      if (!fromVal && !S.pos && !S.planFrom) {
+        lastResolveSug = [];
+        box.innerHTML = planErrorHtml(tri("請先填起點，或者撳起點旁邊「📍 目前位置」允許定位。","请先填起点，或者按起点旁「📍 目前位置」允许定位。","Please enter a start, or tap Current location next to From."), "from") + handoffHtml("");
+        bindPlanError(box); bindHandoff(box, ""); $("#plan-from").focus(); return;
+      }
+      await Promise.race([loadData("fares").catch(() => {}),
+        new Promise(res => setTimeout(res, 2500))]);
+      const [from, to] = await Promise.all([resolvePoint("from"), resolvePoint("to")]);
+      if (!from || !to) {
+        const which = !from ? "from" : "to";
+        const bad = which === "from" ? fromVal : toVal;
+        box.innerHTML = planErrorHtml(tri(
+          `解析唔到${which === "from" ? "起點" : "終點"}「${bad}」，請喺建議清單揀一個，唔好估錯路線。`,
+          `解析不到${which === "from" ? "起点" : "终点"}「${bad}」，请在建议清单选一个，不要估错路线。`,
+          `Could not resolve the ${which === "from" ? "start" : "destination"} “${bad}”. Pick from suggestions so we do not guess wrong.`), which) +
+          handoffHtml("");
+        bindPlanError(box); bindHandoff(box, ""); return;
+      }
+      progress(tri(`計算緊 ${from.label} → ${to.label} 嘅路線…`,`计算 ${from.label} → ${to.label} 的路线…`,`Finding routes ${from.label} → ${to.label}…`));
+      await new Promise(res => setTimeout(res, 30)); // 俾進度文字畫出嚟先做重計算
+      const viaInput = $("#plan-via")?.value?.trim();
+      let plans;
+      const t0 = performance.now();
+      if (viaInput) {
+        const viaSug = (S.planVia && S.planVia.label === viaInput) ? [S.planVia]
+          : await suggestPlaces(viaInput, { localFirst: true, timeout: 5000 });
+        if (viaSug.length) {
+          const via = viaSug[0];
+          const [p1, p2] = await Promise.all([planRoutes(from, via, S.planSort), planRoutes(via, to, S.planSort)]);
+          plans = p1.slice(0, 2).flatMap(a => p2.slice(0, 2).map(b => ({
+            legs: [...a.legs, ...b.legs], total: a.total + b.total, walk: a.walk + b.walk,
+            wait: a.wait + b.wait, transfers: a.transfers + b.transfers + 1,
+            fare: a.fare + b.fare, fareKnown: a.fareKnown && b.fareKnown, walkOnly: a.walkOnly && b.walkOnly,
+            via: via.label, sig: a.sig + "|" + b.sig })));
+          plans.sort((a, b) => a.total - b.total); plans = plans.slice(0, 3);
+        } else {
+          lastResolveSug = viaSug;
+          box.innerHTML = planErrorHtml(tri(`解析唔到中途點「${viaInput}」，請改中途點或者清空佢。`,`解析不到中途点「${viaInput}」，请改中途点或清空。`,`Could not resolve via point “${viaInput}”. Change or clear it.`), "via") + handoffHtml("");
+          bindPlanError(box); bindHandoff(box, ""); return;
+        }
+      }
+      if (!plans) plans = await planRoutes(from, to, S.planSort);
+      const ms = Math.round(performance.now() - t0);
+      S.lastPlans = { plans, from, to, at: Date.now() };
+      S.trips = [{ from: from.label, to: to.label, at: Date.now() },
+        ...S.trips.filter(x => !(x.from === from.label && x.to === to.label))].slice(0, 10);
+      store.set("trips", S.trips);
+      renderPlans(plans, from, to, ms);
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+    })(), watchdog]);
+  } catch (e) {
+    // 唔准靜默失敗：任何例外都講原因＋重試
+    lastResolveSug = [];
+    box.innerHTML = planErrorHtml(tri(
+      `規劃失敗：${e.message || e}。請檢查網絡再重試，或者用下面官方／叫車後備。`,
+      `规划失败：${e.message || e}。请检查网络再重试，或者用下面官方／叫车后备。`,
+      `Planning failed: ${e.message || e}. Check your connection and retry, or use the official/taxi handoffs below.`), "to") +
+      handoffHtml("");
+    bindPlanError(box); bindHandoff(box, "");
+  } finally {
+    planRunning = false;
+    if (goBtn) goBtn.disabled = false;
   }
-  const viaInput = $("#plan-via")?.value?.trim();
-  let plans;
-  const t0 = performance.now();
-  if (viaInput) {
-    const viaSug = (S.planVia && S.planVia.label === viaInput) ? [S.planVia] : await suggestPlaces(viaInput);
-    if (viaSug.length) {
-      const via = viaSug[0];
-      const [p1, p2] = await Promise.all([planRoutes(from, via, S.planSort), planRoutes(via, to, S.planSort)]);
-      plans = p1.slice(0, 2).flatMap(a => p2.slice(0, 2).map(b => ({
-        legs: [...a.legs, ...b.legs], total: a.total + b.total, walk: a.walk + b.walk,
-        wait: a.wait + b.wait, transfers: a.transfers + b.transfers + 1,
-        fare: a.fare + b.fare, fareKnown: a.fareKnown && b.fareKnown, walkOnly: a.walkOnly && b.walkOnly,
-        via: via.label, sig: a.sig + "|" + b.sig })));
-      plans.sort((a, b) => a.total - b.total); plans = plans.slice(0, 3);
-    }
-  }
-  if (!plans) plans = await planRoutes(from, to, S.planSort);
-  const ms = Math.round(performance.now() - t0);
-  S.lastPlans = { plans, from, to, at: Date.now() };
-  S.trips = [{ from: from.label, to: to.label, at: Date.now() },
-    ...S.trips.filter(x => !(x.from === from.label && x.to === to.label))].slice(0, 10);
-  store.set("trips", S.trips);
-  renderPlans(plans, from, to, ms);
 }
 function renderPlans(plans, from, to, ms) {
   const box = $("#plan-results");
@@ -2297,7 +2378,8 @@ function openAiAssistant(prefill = "") {
     body.querySelector("#ai-go").onclick = async () => {
       const q = body.querySelector("#ai-q").value.trim();
       const out = body.querySelector("#ai-out");
-      out.innerHTML = `<p class="fineprint">${t("statusLoading")}</p>`;
+      out.innerHTML = `<p class="fineprint">${tri("本機規劃緊…","本机规划中…","Planning on-device…")}</p>`;
+      try {
       // 本機先解析目的地＋規劃，AI 只解釋
       const destText = q.replace(/而家|現在|點搭|點去|點樣去|最快|邊班車|趕得切|去|到|搭/g, "").trim();
       let plans = S.lastPlans?.plans, from = S.lastPlans?.from, to = S.lastPlans?.to;
@@ -2317,6 +2399,9 @@ function openAiAssistant(prefill = "") {
         ? `AI 解釋（${esc(res.provider)}），以即時數據為準` : t("aiLocal")}</p>
         <p style="white-space:pre-wrap">${esc(res.text)}</p></div>` +
         plans.slice(0, 2).map((p, i) => planCardHtml(p, i, "now", "")).join("");
+      } catch (e) {
+        out.innerHTML = `<div class="card"><p class="warn-text">${tri("規劃失敗：","规划失败：","Planning failed: ")}${esc(e.message || e)}${tri("，請再試或去規劃頁。","，请再试或去规划页。",". Retry or use the Plan tab.")}</p></div>`;
+      }
     };
   });
 }
@@ -2419,7 +2504,7 @@ async function renderBusNearest() {
   if (busNearestCache && Date.now() - busNearestCache.at < 45000) {
     renderBusNearestRows(el, busNearestCache.sorted, busNearestCache.parts); return;
   }
-  el.innerHTML = `<p class="fineprint">${t("statusLoading")}</p>`;
+  el.innerHTML = `<p class="fineprint">${tri("到站時間載入中…","到站时间载入中…","Loading departures…")}</p>`;
   const stops = nearbyStops(S.pos, 200).filter(s => ["kmb","ctb","mtrbus"].includes(s.mode) && s.dist <= 800).slice(0, 14);
   const all = [], bnParts = [];
   for (let b = 0; b < stops.length; b += 5) {
@@ -2427,6 +2512,11 @@ async function renderBusNearest() {
     bnParts.push(...parts.map(x => x.r));
     for (const { s, r } of parts) for (const e of r.list.slice(0, 8))
       all.push({ ...e, stop: s, dist: s.dist, mins: L.displayMins(e) });
+    if (b === 0 && all.length) { // 第一批先顯示，背景繼續查埋其餘
+      const early = all.filter(e => e.mins !== null && e.mins !== undefined)
+        .sort((a, x) => a.mins - x.mins).slice(0, 18);
+      if (early.length) renderBusNearestRows(el, early, bnParts);
+    }
   }
   const seen = new Set();
   const sorted = all.filter(e => e.mins !== null && e.mins !== undefined)
@@ -2574,6 +2664,28 @@ function renderMe() {
       步行／車程／等候屬估算，以即時數據同現場為準。</p>
       ${S.reports.length ? `<p class="fineprint">錯誤回報（只存裝置）${S.reports.length} 條</p>` : ""}
     </div>`;
+  el.querySelector("#me-export").onclick = () => {
+    const data = { app: "TransitPulseHK", v: 1, favs: S.favs, places: S.places,
+      settings: { lang: S.lang, mode: S.mode, font: S.font, theme: S.theme, radius: S.radius, pref: S.pref } };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = "transitpulse-saves.json"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const importFile = el.querySelector("#me-import-file");
+  el.querySelector("#me-import").onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    try {
+      const data = JSON.parse(await importFile.files[0].text());
+      if (data.app !== "TransitPulseHK") throw new Error("bad file");
+      if (Array.isArray(data.favs)) { S.favs = data.favs; store.set("favs", S.favs); }
+      if (Array.isArray(data.places)) { S.places = data.places; store.set("places", S.places); }
+      const st = data.settings || {};
+      for (const k of ["lang", "mode", "font", "theme", "radius", "pref"])
+        if (st[k] !== undefined) { S[k] = st[k]; store.set(k, st[k]); }
+      applyPrefs(); renderAll(); renderMe();
+      toast(tri("已匯入收藏同設定", "已汇入收藏和设置", "Saves and settings imported"));
+    } catch { toast(tri("匯入失敗：檔案唔啱", "汇入失败：档案不对", "Import failed: wrong file")); }
+  };
   const favBox = el.querySelector("#me-favs");
   favBox.innerHTML = S.favs.length ? S.favs.map((f, i) =>
     `<button class="result-row" data-me-fav="${i}">★ ${esc(f.label)}</button>`).join("")
@@ -2655,7 +2767,7 @@ function renderMe() {
     ? `索引建置：${esc(meta.builtAt)}<br>` + meta.sources.map(s =>
       `${esc(s.name)}${s.lastModified ? "（" + esc(s.lastModified) + "）" : ""}`).join("<br>") +
       `<br>${esc(meta.note || "")}`
-    : "載入中…";
+    : tri("索引未載入，請重新整理","索引未载入，请刷新","Index not loaded yet — please refresh");
 }
 function renderAiSlots(box) {
   if (!box) return;
@@ -2801,11 +2913,10 @@ async function gmbSearch(){
   const q=($("#gmb-q").value||"").trim().toUpperCase(); const out=$("#gmb-out");
   if(!q){out.textContent="請輸入小巴路線號碼，例如 44";return;}
   out.textContent="搜尋緊（運輸署專線小巴官方數據）…";
-  let found=[];
-  for(const region of ["NT","KLN","HKI"]){
-    try{const d=await fetchJSON("https://data.etagmb.gov.hk/route/"+region+"/"+encodeURIComponent(q));
-      (d.data||[]).forEach(r=>found.push({region,...r}));}catch(e){}
-  }
+  const found=(await Promise.all(["NT","KLN","HKI"].map(async region=>{
+    try{const d=await fetchJSON("https://data.etagmb.gov.hk/route/"+region+"/"+encodeURIComponent(q),{timeout:6000});
+      return (d.data||[]).map(r=>({region,...r}));}catch(e){return [];}
+  }))).flat();
   if(!found.length){out.textContent="搵唔到呢條專線小巴路線（新界／九龍／港島都查過）";return;}
   out.innerHTML=found.map(r=>`<div class="card" style="margin:8px 0"><b>${esc(r.route_code)}（${r.region==="NT"?"新界":r.region==="KLN"?"九龍":"港島"}）</b>`+
     (r.directions||[]).map(dr=>`<div class="eta-row"><span class="eta-dest">往 ${esc(dr.dest_tc)}</span><span class="eta-mins"><button class="chip" data-gmb-stops="${r.route_id}|${dr.route_seq}">睇站＋到站</button></span></div>`).join("")+"</div>").join("");
@@ -2953,6 +3064,8 @@ async function init() {
     if (b.dataset.airport === "ael") openRouteSheet("MTR", "AEL", "UP", 1);
     else { switchView("bus"); $("#bus-search").value = b.dataset.airport; renderBusSearch(b.dataset.airport); }
   });
+  loadStatus().then(renderMorning); // 車務/天氣同索引平行載入，唔阻塞首屏
+  loadWeather().then(renderMorning);
   try {
     await loadAll();
   } catch (e) {
@@ -2960,8 +3073,7 @@ async function init() {
       <p>${esc(e.message)}</p><p class="fineprint">請檢查網絡後重新整理；離線時會顯示上次結果並標時間。</p>`;
   }
   renderPlaces(); renderFavList();
-  loadStatus().then(renderMorning);
-  loadWeather().then(renderMorning);
+  (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => loadData("fares").catch(() => {})); // 車費索引閒置預載，規劃唔使等
   await requestLocation();
   renderMorning();
   console.info("TransitPulse cold start ms", Math.round(performance.now() - t0));

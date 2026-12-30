@@ -1,9 +1,11 @@
 /* TransitPulse HK service worker: offline shell + data index cache.
-   Live ETA is network-first and never served stale without timestamp in UI. */
-const VERSION = "transitpulse-v4";
+   速度調節：數據索引/圖示 cache-first（背景更新），唔好每次重下載 2.7MB；
+   App shell 網絡優先但 2.5 秒逾時即用快取，唔等死。Live ETA 永遠網絡。 */
+const VERSION = "transitpulse-v5";
 const SHELL = ["./", "index.html", "styles.css", "lib.js", "app.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
-  "data/rail.json", "data/kmb.json", "data/ctb.json", "data/td.json", "data/meta.json"];
+  "data/rail.json", "data/kmb.json", "data/ctb.json", "data/td.json",
+  "data/meta.json", "data/fares.json"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -16,13 +18,32 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   if (url.origin !== self.location.origin) return; // live APIs: network only
-  // 網絡優先：確保拎到最新版（天氣/修復），離線先用快取
-  e.respondWith(
-    fetch(e.request).then(res => {
-      if (res.ok) { const clone = res.clone(); caches.open(VERSION).then(c => c.put(e.request, clone)); }
+  const isData = /\/data\/[^/]+\.json$/.test(url.pathname) || /\/icons\//.test(url.pathname);
+  if (isData) {
+    // cache-first + 背景更新：首屏即刻有索引，新版下次開生效
+    e.respondWith(caches.open(VERSION).then(async cache => {
+      const hit = await cache.match(e.request);
+      const net = fetch(e.request).then(res => {
+        if (res.ok) cache.put(e.request, res.clone());
+        return res;
+      }).catch(() => hit);
+      return hit || net;
+    }));
+    return;
+  }
+  // shell 網絡優先，2.5 秒未返就用快取（背景照更新），離線用快取
+  e.respondWith(caches.open(VERSION).then(async cache => {
+    const hit = await cache.match(e.request);
+    const net = fetch(e.request).then(res => {
+      if (res.ok) cache.put(e.request, res.clone());
       return res;
-    }).catch(() => caches.match(e.request).then(hit => hit || caches.match("index.html")))
-  );
+    });
+    if (!hit) return net.catch(() => cache.match("index.html"));
+    return Promise.race([
+      net.catch(() => hit),
+      new Promise(res => setTimeout(() => res(hit), 2500)),
+    ]);
+  }));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
