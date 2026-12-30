@@ -58,3 +58,10 @@ AI 供應商 CORS（OPTIONS 預檢，無真 Key）：Agnes 204 `*`、Gemini 200�
 - Playwright 手機 390×844（公開測試座標天水圍站附近，經 Python 轉發真 API）：fresh 深色同意卡（唔自動定位）、深色五分頁、淺色主頁主角卡（天水圍站 4 米、屯馬綫 2 分鐘、趕得切）、事故橫額全文換行、大掣深色對比正常、pageerror 0。
 - 截圖 29–36（29 同意、30 深色主頁、31 淺色主頁、33 港鐵、34 巴士、35 規劃、36 我的；32 英文為較早版本）。
 - 未驗：真 iPhone 深色手感／GPS／PWA 更新、通知送達、有天氣警告徽章版面、AI 真 Key、商標查冊、三語全站零殘留（主要字串已修，官方資料原文除外）。
+
+## 2026-12-30 18:42 真機顯示截斷緊急修復
+- Kenny iPhone 深色截圖：一眼列表去到 258D 斷、下半版全黑、捲唔到下面。
+- Chromium 390×844 重現量度（注入同構 10 行到站）：文件本身可捲（docH 3459、scrollBottom=max），唔係固定高度/overflow hidden；但一眼卡高 1496px（特大字 1907px）、漸層＋大陰影＋transform transition/active scale、sticky 頂欄 backdrop-filter 毛玻璃半透明遮內容——iOS Safari 大合成圖層 raster 超限唔 repaint 嘅典型組合。
+- 修法：頂欄實色去毛玻璃、卡片去 transform transition/active scale、一眼卡實色去大陰影、[hidden] 全域守衛、overflow-x clip、body min-height 100dvh、到站行分鐘改右欄＋步行距離獨立全寬行（大/特大字分鐘落下一行）、SW 升 v4。
+- 驗證：Playwright 390×844 深色標準/大/特大＋淺色，主頁捲到底（y=max）、五分頁逐頁捲到底截圖（40–43 及 39-after6-*），行高 92→82px（標準），pageerror 0，單元測試 14 項全過。
+- 未驗：真 iPhone Safari repaint 係咪完全修好，要 Kenny 刷新真機確認；Chromium 本身重現唔到 iOS 圖層空白。

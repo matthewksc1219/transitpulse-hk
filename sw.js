@@ -1,6 +1,6 @@
 /* TransitPulse HK service worker: offline shell + data index cache.
    Live ETA is network-first and never served stale without timestamp in UI. */
-const VERSION = "transitpulse-v3";
+const VERSION = "transitpulse-v4";
 const SHELL = ["./", "index.html", "styles.css", "lib.js", "app.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
   "data/rail.json", "data/kmb.json", "data/ctb.json", "data/td.json", "data/meta.json"];

@@ -876,8 +876,8 @@ async function renderGlance() {
         const walk = L.walkMinutes(e.dist);
         return `<button class="bn-row glance-dep" data-dep="${i}">
           <span class="route-no">${esc(e.route)}</span>
-          <span class="eta-dest">${esc(t("towards"))} ${esc(S.lang === "en" ? e.destEn : e.destTc)}${e.plat ? ` · ${t("platform")} ${esc(e.plat)}` : ""}
-            <small class="dist">${esc(S.lang === "en" ? e.card.en : e.card.tc)} · ${Math.round(e.dist)} ${tri("米","米","m")} · ${tri("行約","步行约","walk ~")}${Math.max(1, Math.round(walk))} ${t("minutes")} ${bearingArrow(S.pos, e.card)}</small></span>
+          <span class="eta-dest">${esc(t("towards"))} ${esc(S.lang === "en" ? e.destEn : e.destTc)}${e.plat ? ` · ${t("platform")} ${esc(e.plat)}` : ""}</span>
+          <small class="dist bn-dist">${esc(S.lang === "en" ? e.card.en : e.card.tc)} · ${Math.round(e.dist)} ${tri("米","米","m")} · ${tri("行約","步行约","walk ~")}${Math.max(1, Math.round(walk))} ${t("minutes")} ${bearingArrow(S.pos, e.card)}</small>
           <span class="bn-mins"><strong class="${e.mins <= 3 ? "soon-min" : ""}" data-eta-epoch="${e.eta ? new Date(e.eta).getTime() : ""}" data-mins-at-fetch="${e.minsAtFetch ?? ""}" data-fetched-at="${e.fetchedAt ?? ""}">${esc(L.fmtEta(e.mins, S.lang))}</strong>${catchLabel(e.mins, walk)}</span></button>`;
       }).join("") : `<p>${t("fetchFail")}</p>`);
     list.querySelectorAll("[data-dep]").forEach(b => b.onclick = () => {
@@ -2445,8 +2445,8 @@ function renderBusNearestRows(el, sortedIn, parts) {
     const dest = S.lang === "en" ? e.destEn : e.destTc;
     return `<button class="${busNearestView === "grid" ? "tile bn-tile" : "bn-row"}" data-bn="${i}">
       <span class="route-no">${esc(e.route)}</span>
-      <span class="eta-dest">${esc(t("towards"))} ${esc(dest || "")}
-        <small class="dist">${esc(nameOf(e.stop))} · ${Math.round(e.dist)} 米 · 行約 ${Math.max(1, Math.round(walk))} 分鐘 · ${esc(e.op)}</small></span>
+      <span class="eta-dest">${esc(t("towards"))} ${esc(dest || "")}</span>
+      <small class="dist bn-dist">${esc(nameOf(e.stop))} · ${Math.round(e.dist)} 米 · 行約 ${Math.max(1, Math.round(walk))} 分鐘 · ${esc(e.op)}</small>
       <span class="bn-mins"><strong class="${e.mins <= 3 ? "soon-min" : ""}" data-eta-epoch="${e.eta ? new Date(e.eta).getTime() : ""}" data-mins-at-fetch="${e.minsAtFetch ?? ""}" data-fetched-at="${e.fetchedAt ?? ""}">${esc(L.fmtEta(e.mins, S.lang))}</strong>${catchLabel(e.mins, walk)}</span></button>`;
   };
   el.innerHTML = etaStaleHtml(parts || []) + (busNearestView === "grid"

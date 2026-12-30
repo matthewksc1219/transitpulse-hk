@@ -383,3 +383,37 @@ html[data-mode="simple"] .gh-mins strong{font-size:1.95rem}
 #bottomnav{background:color-mix(in srgb,var(--surface) 92%,#f59e0b 8%);box-shadow:0 -4px 18px rgba(180,83,9,.14)}
 .searchbar{border-color:var(--border)}
 html[data-theme="dark"] .searchbar,html[data-theme="dark"] .status-strip{background:var(--surface)}
+
+/* ===== 緊急修復 2026-12-30 18:42 真機截斷：iOS 大圖層空白 =====
+   根源組合：一眼卡高 ~1500px（特大字 1900px）＋漸層＋大陰影＋
+   transform transition/active scale 令成張卡變合成圖層，sticky 頂欄
+   backdrop-filter 毛玻璃疊住捲動，iOS Safari 圖層 raster 超限，
+   卡下半同之後內容唔 repaint，變全黑空白、捲唔到。
+   修法：頂欄實色唔用毛玻璃、卡片唔用 transform 圖層、
+   一眼卡實色去大陰影、到站行分鐘改右欄收窄行高。 */
+[hidden]{display:none!important}
+html,body{overflow-x:clip}
+body{min-height:100dvh}
+#topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;
+  border-bottom:1px solid var(--border)}
+.tile,.stop-card,.card{transition:none}
+.tile:active,.stop-card:active{transform:none}
+.nearby-glance{background:var(--surface);box-shadow:none}
+/* 到站行：分鐘右欄，唔再落第二行，行高由 ~92px 收窄 */
+.bn-row{grid-template-columns:minmax(2.8em,auto) minmax(0,1fr) auto;
+  grid-template-areas:"route dest mins";align-items:center;min-height:56px}
+.bn-row .bn-mins{flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.bn-row .bn-mins strong{font-size:1.35rem;line-height:1.15}
+.bn-tile .bn-mins{align-items:flex-start;text-align:left}
+.bn-row .eta-dest{-webkit-line-clamp:3}
+.bn-row{column-gap:8px}
+.bn-row .eta-dest .dist{white-space:normal;overflow:visible;text-overflow:clip}
+.bn-row{grid-template-areas:"route dest mins" "route dist dist"}
+.bn-row .eta-dest{font-size:.98rem;line-height:1.3}
+.bn-dist{grid-area:dist;font-size:.8rem;line-height:1.3;white-space:normal}
+.bn-tile .bn-dist{grid-area:auto}
+html[data-font="large"] .bn-row,html[data-font="xlarge"] .bn-row{
+  grid-template-columns:minmax(2.8em,auto) minmax(0,1fr);
+  grid-template-areas:"route dest" "route mins" "route dist"}
+html[data-font="large"] .bn-row .bn-mins,html[data-font="xlarge"] .bn-row .bn-mins{
+  flex-direction:row;align-items:baseline;gap:8px;text-align:left}
