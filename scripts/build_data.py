@@ -29,6 +29,15 @@ def fetch(name, url, binary=False, headers=None):
             return body, lm
         except Exception as e:
             last = e; time.sleep(1.5 * (attempt + 1))
+    # 部分官方端點（如嶼巴 stop.php）會斷 urllib 連線，curl 實測通，做後備
+    try:
+        import subprocess
+        body = subprocess.run(["curl", "-sS", "-m", "60", url], capture_output=True, check=True).stdout
+        if body:
+            open(path, "wb").write(body)
+            return body, None
+    except Exception:
+        pass
     raise RuntimeError(f"{url}: {last}")
 
 def fetch_json(name, url):
@@ -342,9 +351,122 @@ def build_td():
     print("GTFS headway keys", len(head))
     dump("td.json", {"busFares": fares, "headway": head})
 
+# ---------- 嶼巴 NLB / 專線小巴 GMB（官方開放 API，2026-12-30 實測） ----------
+def build_nlb():
+    """嶼巴：rt.data.gov.hk/v2/transport/nlb/ 路線+站序（含座標/車費）；
+    即時到站用 batch stop-eta/NLB/{stop_id}（一站全部路線）。"""
+    data, _ = fetch_json("nlb_routes.json", "https://rt.data.gov.hk/v2/transport/nlb/route.php?action=list")
+    note("嶼巴路線/站序/到站 API", "https://rt.data.gov.hk/v2/transport/nlb/", None, "DATA.GOV.HK 官方")
+    def stops_of(r):
+        rid = r["routeId"]
+        try:
+            d, _ = fetch_json(f"nlb_stops_{rid}.json",
+                              f"https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=list&routeId={rid}")
+            return rid, d.get("stops", [])
+        except Exception as e:
+            print("nlb stops fail", rid, e); return rid, []
+    routes, stops = {}, {}
+    with ThreadPoolExecutor(max_workers=3) as ex:  # NLB 伺服器平行太密會斷線（實測）
+        stop_lists = dict(ex.map(stops_of, data["routes"]))
+    for r in data["routes"]:
+        rid = str(r["routeId"])
+        # routeName_c 形如「東涌站巴士總站 > 大澳」
+        def split_name(s):
+            p = [x.strip() for x in (s or "").split(">")]
+            return (p[0], p[-1]) if len(p) > 1 else ("", p[0] if p else "")
+        o_tc, d_tc = split_name(r.get("routeName_c")); o_sc, d_sc = split_name(r.get("routeName_s"))
+        o_en, d_en = split_name(r.get("routeName_e"))
+        ids = []
+        for s in stop_lists.get(r["routeId"], []):
+            sid = str(s["stopId"]); ids.append(sid)
+            stops[sid] = [s.get("stopName_c", ""), s.get("stopName_e", ""), s.get("stopName_s", ""),
+                          round(float(s["latitude"]), 6), round(float(s["longitude"]), 6)]
+        fare = None
+        sl = stop_lists.get(r["routeId"], [])
+        if sl:
+            try: fare = max(float(x.get("fare") or 0) for x in sl) or None
+            except Exception: fare = None
+        routes[rid] = [r["routeNo"], o_tc, d_tc, o_en, d_en, o_sc, d_sc, ids, fare,
+                       1 if r.get("specialRoute") else 0]
+    print("NLB routes", len(routes), "stops", len(stops))
+    dump("nlb.json", {"routes": routes, "stops": stops})
+
+def build_gmb():
+    """專線小巴：運輸署 data.etagmb.gov.hk 路線/站序/站座標；即時到站 /eta/stop/{id}。
+    只收支援即時到站嘅路線（官方 route listing 本身就係呢批）。"""
+    listing, _ = fetch_json("gmb_route_list.json", "https://data.etagmb.gov.hk/route")
+    note("專線小巴路線/站序/座標/到站 API", "https://data.etagmb.gov.hk/", None, "運輸署官方")
+    codes = [(region, code) for region, cs in listing["data"]["routes"].items() for code in cs]
+    def route_detail(job):
+        region, code = job
+        try:
+            d, _ = fetch_json(f"gmb_route_{region}_{code}.json",
+                              f"https://data.etagmb.gov.hk/route/{region}/{urllib.parse.quote(code)}")
+            return [(region, r) for r in d.get("data", [])]
+        except Exception as e:
+            print("gmb route fail", region, code, e); return []
+    variations = []
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for part in ex.map(route_detail, codes):
+            variations.extend(part)
+    def route_stops(job):
+        rid, seq = job
+        try:
+            d, _ = fetch_json(f"gmb_rs_{rid}_{seq}.json",
+                              f"https://data.etagmb.gov.hk/route-stop/{rid}/{seq}")
+            return job, d["data"].get("route_stops", [])
+        except Exception as e:
+            print("gmb rs fail", job, e); return job, []
+    jobs = [(r["route_id"], dr["route_seq"]) for _, r in variations for dr in r.get("directions", [])]
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        rs_map = dict(ex.map(route_stops, jobs))
+    stop_names = {}
+    for stops in rs_map.values():
+        for s in stops:
+            stop_names.setdefault(str(s["stop_id"]), [s.get("name_tc", ""), s.get("name_en", ""), s.get("name_sc", "")])
+    def stop_coord(sid):
+        try:
+            d, _ = fetch_json(f"gmb_stop_{sid}.json", f"https://data.etagmb.gov.hk/stop/{sid}")
+            w = d["data"]["coordinates"]["wgs84"]
+            return sid, [round(float(w["latitude"]), 6), round(float(w["longitude"]), 6)]
+        except Exception as e:
+            print("gmb stop fail", sid, e); return sid, None
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        coords = dict(ex.map(stop_coord, sorted(stop_names)))
+    stops = {sid: names + coords[sid] for sid, names in stop_names.items() if coords.get(sid)}
+    routes = {}
+    for region, r in variations:
+        dirs = {}
+        for dr in r.get("directions", []):
+            ids = [str(s["stop_id"]) for s in sorted(rs_map.get((r["route_id"], dr["route_seq"]), []),
+                                                     key=lambda x: x["stop_seq"])]
+            ids = [i for i in ids if i in stops]
+            hw = dr.get("headways") or []
+            first = min((h["start_time"][:5] for h in hw if h.get("start_time")), default=None)
+            last = max((h["end_time"][:5] for h in hw if h.get("end_time")), default=None)
+            freq = sorted(h["frequency"] for h in hw if h.get("frequency"))
+            dirs[str(dr["route_seq"])] = [dr.get("orig_tc", ""), dr.get("dest_tc", ""),
+                                           dr.get("orig_en", ""), dr.get("dest_en", ""),
+                                           dr.get("orig_sc", ""), dr.get("dest_sc", ""), ids,
+                                           first, last, freq[len(freq) // 2] if freq else None]
+        if dirs:
+            routes[str(r["route_id"])] = [region, r["route_code"],
+                                           (r.get("description_tc") or "").strip(), dirs]
+    print("GMB route variations", len(routes), "stops", len(stops), "codes", len(codes))
+    dump("gmb.json", {"routes": routes, "stops": stops})
+
+BUILDERS = {"rail": build_rail, "fares": build_fares, "kmb": build_kmb,
+            "ctb": build_ctb, "td": build_td, "nlb": build_nlb, "gmb": build_gmb}
+
 if __name__ == "__main__":
     t0 = time.time()
-    build_rail(); build_fares(); build_kmb(); build_ctb(); build_td()
+    only = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")), None)
+    if only:
+        for name in only.split(","):
+            BUILDERS[name]()
+        print("done (only=" + only + ") in", round(time.time() - t0), "s")
+        sys.exit(0)
+    build_rail(); build_fares(); build_kmb(); build_ctb(); build_td(); build_nlb(); build_gmb()
     dump("meta.json", {"builtAt": datetime.now(HKT).isoformat(timespec="seconds"),
                        "sources": meta_sources,
                        "note": "座標：港鐵/輕鐵站經地政總署 ALS 地址搜尋建置時配對，屬約數；其餘座標來自營運商/運輸署目錄。"})

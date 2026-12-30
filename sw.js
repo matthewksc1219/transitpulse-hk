@@ -1,11 +1,11 @@
 /* TransitPulse HK service worker: offline shell + data index cache.
    速度調節：數據索引/圖示 cache-first（背景更新），唔好每次重下載 2.7MB；
    App shell 網絡優先但 2.5 秒逾時即用快取，唔等死。Live ETA 永遠網絡。 */
-const VERSION = "transitpulse-v5";
+const VERSION = "transitpulse-v6";
 const SHELL = ["./", "index.html", "styles.css", "lib.js", "app.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
   "data/rail.json", "data/kmb.json", "data/ctb.json", "data/td.json",
-  "data/meta.json", "data/fares.json"];
+  "data/meta.json", "data/fares.json", "data/nlb.json", "data/gmb.json"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

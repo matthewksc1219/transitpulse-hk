@@ -62,6 +62,7 @@
       // 聯營綫兩間公司 O/I 定義可以相反（例 101：九巴 O 往堅尼地城、城巴 O 往觀塘），
       // 去重必須以目的地為準，唔可以用 dir，否則反方向班次會被誤合併/同方向唔合併
       const dup = out.find(y => y.route === x.route &&
+        ((["kmb", "ctb"].includes(y.mode) && ["kmb", "ctb"].includes(x.mode)) || y.mode === x.mode) &&
         normDest(y.destTc || y.destEn) === normDest(x.destTc || x.destEn) &&
         Math.abs(new Date(y.eta) - new Date(x.eta)) <= 60000);
       if (dup) {
@@ -128,7 +129,14 @@
     const age = ((now || Date.now()) - fetchedAt) / 1000;
     return age <= 75 ? "fresh" : age <= 180 ? "aging" : "stale";
   }
-  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel };
+  // 關注置頂：1 公里內已關注項目排最前（保持原有相對次序），其餘照舊
+  function pinWatched(items, isWatched, maxDist) {
+    const limit = maxDist === undefined ? 1000 : maxDist;
+    const pinned = [], rest = [];
+    for (const it of items) (isWatched(it) && (it.dist === undefined || it.dist <= limit) ? pinned : rest).push(it);
+    return [...pinned, ...rest];
+  }
+  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel, pinWatched };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TPLib = api;
 })(typeof window !== "undefined" ? window : globalThis);

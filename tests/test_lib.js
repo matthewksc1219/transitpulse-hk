@@ -89,3 +89,19 @@ t("joint merge by destination not dir (101 opposite O/I)", () => {
   assert.strictEqual(out.length, 2);
   assert.deepStrictEqual(out[0].ops.sort(), ["CTB", "KMB"]);
 });
+
+t("pinWatched: watched within 1km first, stable order", () => {
+  const items = [{ id: "a", dist: 200 }, { id: "w1", dist: 900 }, { id: "b", dist: 300 },
+                 { id: "w2", dist: 1500 }, { id: "w3", dist: 500 }];
+  const out = L.pinWatched(items, x => x.id.startsWith("w"));
+  assert.deepStrictEqual(out.map(x => x.id), ["w1", "w3", "a", "b", "w2"]); // w2 超 1 公里唔置頂
+});
+t("joint merge does not eat NLB/GMB same-number routes", () => {
+  const base = Date.now();
+  const out = L.mergeJointEtas([
+    { mode: "kmb", route: "11", op: "KMB", destTc: "大澳", eta: new Date(base + 300000).toISOString() },
+    { mode: "nlb", route: "11", op: "NLB", destTc: "大澳", eta: new Date(base + 320000).toISOString() },
+    { mode: "gmb", route: "11", op: "GMB", destTc: "大澳", eta: new Date(base + 340000).toISOString() },
+  ]);
+  assert.strictEqual(out.length, 3);
+});
