@@ -181,6 +181,7 @@ const API = {
   ctbEta: (id, route) => `https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/${id}/${route}`,
   traffic: "https://resource.data.one.gov.hk/td/en/specialtrafficnews.xml",
   hkoWarn: "https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=",
+  hko: type => `https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=${type}&lang=${S.lang === "en" ? "en" : S.lang === "sc" ? "sc" : "tc"}`,
   als: q => `https://www.als.gov.hk/lookup?q=${encodeURIComponent(q)}&n=6`,
 };
 function cacheEta(key, val) { etaCache.set(key, { val, at: Date.now() }); store.set("etaCache", { [key]: { val, at: Date.now() } }); return val; }
@@ -712,12 +713,9 @@ async function renderMorning(active) {
   if (!Array.isArray(active)) active = trafficNews.filter(x => x.status === "2" || x.status === "1");
   const el = $("#morning-card");
   if (!S.morning) { el.hidden = true; return; }
-  let warn = t("noWarn");
-  try {
-    const d = await fetchJSON(API.hkoWarn + (S.lang === "en" ? "en" : S.lang === "sc" ? "sc" : "tc"), { health: "hko" });
-    const names = Object.values(d).map(w => w.name).filter(Boolean);
-    if (names.length) warn = names.join("、");
-  } catch {}
+  const warn = weatherState.warnings.length
+    ? weatherState.warnings.map(w => w.name).filter(Boolean).join("、")
+    : weatherState.error ? t("fetchFail") : t("noWarn");
   el.hidden = false;
   el.innerHTML = `<div class="card-head"><strong>🌅 ${t("morning")}</strong><span class="spacer"></span>
     <button class="mini-btn" id="morning-off">${t("close")}</button></div>
@@ -1445,18 +1443,187 @@ async function planRoutes(from, to, sort) {
   return plans;
 }
 
-/* ---------- 天氣＋事故智能改道 ---------- */
-let weatherState = { warnings: [], severe: false, rain: false, at: 0 };
-async function loadWeather() {
-  try {
-    const d = await fetchJSON(API.hkoWarn + (S.lang === "en" ? "en" : S.lang === "sc" ? "sc" : "tc"), { health: "hko" });
-    const list = Object.entries(d).map(([code, w]) => ({ code, name: w.name, type: w.type }));
-    const severe = list.some(w => /WRAINB|WRAINR|TC8|TC9|TC10|WTS|WFLOOD/.test(w.code) ||
-      /黑|八號|九號|十號|雷暴|水浸/.test(w.name || ""));
-    const rain = list.some(w => /RAIN|雷暴|暴雨/.test(w.code + w.name));
-    weatherState = { warnings: list, severe, rain, at: Date.now() };
-  } catch { weatherState = { warnings: [], severe: false, rain: false, at: Date.now(), error: true }; }
+/* ---------- 天氣（右上角細卡＋詳情）＋事故智能改道 ---------- */
+const WEATHER_CACHE_MS = 10 * 60 * 1000;
+const WX_ICON = {
+  50:["☀️","晴天","晴天","Sunny"],51:["🌤️","大致天晴","大致天晴","Sunny periods"],
+  52:["⛅","短暫陽光","短暂阳光","Sunny intervals"],53:["🌦️","大致天晴，幾陣驟雨","大致天晴，几阵骤雨","Sunny periods with a few showers"],
+  54:["🌦️","短暫陽光，幾陣驟雨","短暂阳光，几阵骤雨","Sunny intervals with showers"],
+  60:["☁️","多雲","多云","Cloudy"],61:["☁️","密雲","密云","Overcast"],
+  62:["🌧️","微雨","微雨","Light rain"],63:["🌧️","雨","雨","Rain"],
+  64:["🌧️","大雨","大雨","Heavy rain"],65:["⛈️","雷暴","雷暴","Thunderstorms"],
+  70:["🌙","天晴","天晴","Fine"],71:["🌙","天晴","天晴","Fine"],72:["🌙","天晴","天晴","Fine"],
+  73:["🌙","天晴","天晴","Fine"],74:["🌙","天晴","天晴","Fine"],75:["🌙","天晴","天晴","Fine"],
+  76:["☁️","大致多雲，幾陣雨","大致多云，几阵雨","Mainly cloudy with a few rain patches"],
+  77:["🌤️","大致天晴","大致天晴","Mainly fine"],80:["💨","大風","大风","Windy"],
+  81:["☀️","乾燥","干燥","Dry"],82:["💧","潮濕","潮湿","Humid"],83:["🌫️","霧","雾","Fog"],
+  84:["🌫️","薄霧","薄雾","Mist"],85:["🌫️","煙霞","烟霞","Haze"],
+  90:["🥵","酷熱","酷热","Hot"],91:["🌡️","溫暖","温暖","Warm"],92:["🧥","清涼","清凉","Cool"],93:["🥶","寒冷","寒冷","Cold"],
+};
+const wxText = (tc, sc, en) => S.lang === "en" ? en : S.lang === "sc" ? sc : tc;
+const wxIcon = code => WX_ICON[code] || ["🌦️","天氣","天气","Weather"];
+const wxLabel = code => wxIcon(code)[S.lang === "en" ? 3 : S.lang === "sc" ? 2 : 1];
+const fmtWxTime = iso => iso ? String(iso).replace("T", " ").slice(0, 16) : "";
+let weatherState = { warnings: [], severe: false, rain: false, at: 0, current: null, lang: null };
+let weatherDetailCache = null;
+function cachedWeather() {
+  const c = store.get("weatherCache", null);
+  if (c && c.lang === S.lang && c.state) {
+    weatherState = { ...c.state, fromCache: true };
+    renderWeatherPill();
+  }
+  return c;
+}
+function renderWeatherPill() {
+  const btn = $("#btn-weather"); if (!btn) return;
+  const cur = weatherState.current;
+  const icon = cur?.icon?.[0];
+  $("#weather-icon").textContent = cur ? wxIcon(icon)[0] : "🌦️";
+  $("#weather-temp").textContent = cur && Number.isFinite(cur.temp) ? `${cur.temp}°` : "--°";
+  $("#weather-badge").hidden = !weatherState.warnings.length;
+  btn.setAttribute("aria-label",
+    `${wxText("天氣資訊（香港天文台）","天气资讯（香港天文台）","Weather (Hong Kong Observatory)")}` +
+    (cur && Number.isFinite(cur.temp) ? `，${cur.place || ""} ${cur.temp}°C，${wxLabel(icon)}` : `，${t("fetchFail")}`) +
+    (weatherState.warnings.length ? `，${weatherState.warnings.map(w => w.name).join("、")}` : ""));
+  btn.title = cur?.updateTime ? `${wxText("天文台更新","天文台更新","HKO updated")} ${fmtWxTime(cur.updateTime)}` : "";
+}
+async function loadWeather(force = false) {
+  const cached = store.get("weatherCache", null);
+  if (!force && cached?.lang === S.lang && Date.now() - cached.at < WEATHER_CACHE_MS) {
+    weatherState = { ...cached.state, fromCache: true };
+    renderWeatherPill();
+    return weatherState;
+  }
+  if (cached?.lang === S.lang && cached.state && !weatherState.current) {
+    weatherState = { ...cached.state, fromCache: true, stale: true };
+    renderWeatherPill();
+  }
+  const [rhr, warn] = await Promise.allSettled([
+    fetchJSON(API.hko("rhrread"), { health: "hko" }),
+    fetchJSON(API.hko("warnsum"), { health: "hko" }),
+  ]);
+  const prev = weatherState;
+  let current = prev.lang === S.lang ? prev.current : null;
+  if (rhr.status === "fulfilled") {
+    const d = rhr.value;
+    const temps = d.temperature?.data || [];
+    const station = temps.find(x => /香港天文台|Hong Kong Observatory/.test(x.place || "")) || temps[0] || {};
+    const humidity = d.humidity?.data?.[0] || {};
+    const rainData = d.rainfall?.data || [];
+    current = {
+      temp: Number.isFinite(station.value) ? station.value : null,
+      place: station.place || "", tempRecordTime: d.temperature?.recordTime || "",
+      humidity: Number.isFinite(humidity.value) ? humidity.value : null,
+      humidityPlace: humidity.place || "", humidityRecordTime: d.humidity?.recordTime || "",
+      rainfall: rainData, rainfallStart: d.rainfall?.startTime || "", rainfallEnd: d.rainfall?.endTime || "",
+      icon: d.icon || [], iconUpdateTime: d.iconUpdateTime || "",
+      uv: d.uvindex?.data?.[0] || null, updateTime: d.updateTime || "",
+    };
+  }
+  let warnings = prev.lang === S.lang ? prev.warnings : [];
+  if (warn.status === "fulfilled") {
+    warnings = Object.entries(warn.value || {})
+      .filter(([, w]) => w && w.actionCode !== "CANCEL" && w.code !== "CANCEL")
+      .map(([key, w]) => ({ key, code: w.code || key, name: w.name || key, type: w.type || "",
+        actionCode: w.actionCode || "", issueTime: w.issueTime || "",
+        expireTime: w.expireTime || "", updateTime: w.updateTime || "" }));
+  }
+  const severe = warnings.some(w => /WRAINB|WRAINR|TC8|TC9|TC10|WTS|WFLOOD/.test(w.code) ||
+    /黑|八號|九號|十號|八号|九号|十号|雷暴|水浸/.test(w.name || ""));
+  const rain = warnings.some(w => /RAIN|雷暴|暴雨/.test(w.code + w.name)) ||
+    [53, 54, 62, 63, 64, 65, 76].includes(current?.icon?.[0]);
+  weatherState = { warnings, severe, rain, at: Date.now(), current, lang: S.lang,
+    error: rhr.status !== "fulfilled" && warn.status !== "fulfilled",
+    partialError: rhr.status !== "fulfilled" || warn.status !== "fulfilled",
+    stale: (rhr.status !== "fulfilled" || warn.status !== "fulfilled") && !!current };
+  if (!weatherState.error)
+    store.set("weatherCache", { lang: S.lang, at: weatherState.at, state: weatherState });
+  renderWeatherPill();
   return weatherState;
+}
+async function loadWeatherDetails() {
+  if (weatherDetailCache?.lang === S.lang && Date.now() - weatherDetailCache.at < WEATHER_CACHE_MS)
+    return weatherDetailCache;
+  const [flw, fnd, info] = await Promise.allSettled([
+    fetchJSON(API.hko("flw"), { health: "hko" }),
+    fetchJSON(API.hko("fnd"), { health: "hko" }),
+    fetchJSON(API.hko("warningInfo"), { health: "hko" }),
+  ]);
+  weatherDetailCache = { lang: S.lang, at: Date.now(),
+    flw: flw.status === "fulfilled" ? flw.value : null,
+    fnd: fnd.status === "fulfilled" ? fnd.value : null,
+    info: info.status === "fulfilled" ? info.value : null,
+    errors: { flw: flw.status !== "fulfilled", fnd: fnd.status !== "fulfilled", info: info.status !== "fulfilled" } };
+  return weatherDetailCache;
+}
+async function openWeatherSheet() {
+  openSheet("🌦 " + wxText("天氣資訊","天气资讯","Weather"),
+    `<p class="fineprint">${wxText("載入天文台資料…","载入天文台资料…","Loading Observatory data…")}</p>`);
+  await loadWeather();
+  const detail = await loadWeatherDetails();
+  const cur = weatherState.current;
+  const rainRows = [...(cur?.rainfall || [])].sort((a, b) => (b.max || 0) - (a.max || 0));
+  const rainMax = rainRows[0]?.max;
+  const rainText = !cur ? t("fetchFail")
+    : rainMax > 0 ? rainRows.filter(x => x.max > 0).slice(0, 4)
+        .map(x => `${esc(x.place)} ${esc(x.max)} ${esc(x.unit || "mm")}`).join("、")
+    : wxText("各區過去一小時錄得 0 mm","各区过去一小时录得 0 mm","0 mm recorded in all districts in the past hour");
+  const infoByCode = {};
+  for (const d of detail.info?.details || [])
+    infoByCode[d.warningStatementCode] = d;
+  const warningHtml = weatherState.warnings.length ? weatherState.warnings.map(w => {
+    const info = infoByCode[w.key] || Object.values(infoByCode)
+      .find(x => x.subtype === w.code || x.warningStatementCode === w.code);
+    const contents = info?.contents;
+    const text = Array.isArray(contents) ? contents.join("\n") : contents || "";
+    return `<div class="step"><span class="ic">⚠️</span><div><strong>${esc(w.name)}</strong>
+      ${text ? `<div style="white-space:pre-line">${esc(text)}</div>`
+        : `<div class="fineprint">${detail.errors.info ? t("fetchFail") :
+            wxText("天文台未提供警告全文","天文台未提供警告全文","No full warning text provided")}</div>`}
+      <div class="fineprint">${w.issueTime ? `${wxText("發出","发出","Issued")} ${esc(fmtWxTime(w.issueTime))}` : ""}
+      ${w.expireTime ? ` · ${wxText("有效至","有效至","Valid until")} ${esc(fmtWxTime(w.expireTime))}` : ""}
+      ${(info?.updateTime || w.updateTime) ? ` · ${t("updated")} ${esc(fmtWxTime(info?.updateTime || w.updateTime))}` : ""}</div>
+      </div></div>`;
+  }).join("") : `<p>✅ ${t("noWarn")}</p>`;
+  const flw = detail.flw;
+  const fndRows = (detail.fnd?.weatherForecast || []).map(d => {
+    const date = String(d.forecastDate || "");
+    const label = date.length === 8 ? `${date.slice(4, 6)}/${date.slice(6, 8)}` : date;
+    return `<div class="fnd-row"><div class="fnd-date">${esc(label)}<br><small>${esc(d.week || "")}</small></div>
+      <div class="fnd-main">${wxIcon(d.ForecastIcon)[0]} ${esc(wxLabel(d.ForecastIcon))}
+        <div>${esc(d.forecastWeather || "")}</div>
+        <small class="fineprint">${esc(d.forecastWind || "")}${d.PSR ? ` · ${wxText("降雨概率","降雨概率","Rain chance")} ${esc(d.PSR)}` : ""}</small></div>
+      <div class="fnd-temp">${esc(d.forecastMintemp?.value ?? "--")}–${esc(d.forecastMaxtemp?.value ?? "--")}°C</div></div>`;
+  }).join("");
+  openSheet("🌦 " + wxText("天氣資訊","天气资讯","Weather"), `
+    ${cur ? `<div class="weather-hero"><div class="wx-icon" aria-hidden="true">${wxIcon(cur.icon?.[0])[0]}</div>
+      <div><div class="wx-temp">${Number.isFinite(cur.temp) ? cur.temp + "°C" : "--°C"}</div>
+      <strong>${esc(wxLabel(cur.icon?.[0]))}</strong>
+      <div class="fineprint">${esc(cur.place)} · ${t("updated")} ${esc(fmtWxTime(cur.updateTime))}${weatherState.stale ? " · " + wxText("上次結果","上次结果","Last result") : ""}</div></div></div>`
+      : `<p class="warn-text">${t("fetchFail")}</p>`}
+    <div class="weather-grid">
+      <div class="card"><span class="fineprint">💧 ${wxText("相對濕度","相对湿度","Humidity")}</span>
+        <strong>${Number.isFinite(cur?.humidity) ? cur.humidity + "%" : "--"}</strong>
+        <small class="fineprint">${esc(cur?.humidityPlace || "")} ${esc(fmtWxTime(cur?.humidityRecordTime))}</small></div>
+      <div class="card"><span class="fineprint">🌧 ${wxText("雨量","雨量","Rainfall")}</span>
+        <strong style="font-size:1rem">${rainText}</strong>
+        <small class="fineprint">${esc(fmtWxTime(cur?.rainfallStart))}–${esc(fmtWxTime(cur?.rainfallEnd).slice(11))}</small></div>
+    </div>
+    ${cur?.uv ? `<p>☀️ ${wxText("紫外線指數","紫外线指数","UV index")}：<strong>${esc(cur.uv.value)}</strong> ${esc(cur.uv.desc || "")}（${esc(cur.uv.place || "")}）</p>` : ""}
+    <h3>⚠️ ${t("weatherWarn")}</h3>${warningHtml}
+    <h3>📍 ${wxText("本地天氣預報","本地天气预报","Local forecast")}</h3>
+    ${flw ? `<p><strong>${esc(flw.forecastPeriod || "")}</strong></p><p>${esc(flw.forecastDesc || "")}</p>
+      ${flw.outlook ? `<p>${esc(flw.outlook)}</p>` : ""}
+      ${flw.generalSituation ? `<p class="fineprint">${esc(flw.generalSituation)}</p>` : ""}
+      <p class="fineprint">${t("updated")} ${esc(fmtWxTime(flw.updateTime))}</p>`
+      : `<p class="warn-text">${t("fetchFail")}</p>`}
+    <h3>🗓 ${wxText("九天天氣預報","九天天气预报","9-day forecast")}</h3>
+    ${fndRows || `<p class="warn-text">${t("fetchFail")}</p>`}
+    ${detail.fnd?.updateTime ? `<p class="fineprint">${t("updated")} ${esc(fmtWxTime(detail.fnd.updateTime))}</p>` : ""}
+    <p class="fineprint">${t("source")}：${wxText("香港天文台開放數據 API（rhrread／flw／fnd／warnsum／warningInfo）",
+      "香港天文台开放数据 API（rhrread／flw／fnd／warnsum／warningInfo）",
+      "Hong Kong Observatory Open Data API (rhrread / flw / fnd / warnsum / warningInfo)")} ·
+      ${wxText("約每 10 分鐘快取","约每 10 分钟缓存","Cached for about 10 minutes")}</p>`);
 }
 function planAdvice(plans, from, to) {
   if (!plans.length) return "";
@@ -1879,7 +2046,7 @@ function renderMe() {
     const h = S.health[k];
     return `<div class="set-row"><span class="dot ${h ? (h.ok ? "ok" : "bad") : "warn"}"></span>
       <div class="grow">${{ mtr: "港鐵重鐵", lrt: "輕鐵", mtrbus: "港鐵巴士", kmb: "九巴", ctb: "城巴",
-        traffic: "特別交通消息", hko: "天文台警告", als: "地址搜尋 ALS" }[k]}</div>
+        traffic: "特別交通消息", hko: "天文台天氣", als: "地址搜尋 ALS" }[k]}</div>
       <span class="dist">${h ? (h.ok ? "正常 " + L.clockOf(new Date(h.at).toISOString()) + (h.ms ? " · " + h.ms + "ms" : "")
         : "失敗 " + esc(h.err || "")) : "未查詢"}</span></div>`;
   }).join("");
@@ -2080,6 +2247,7 @@ function renderAll() {
 }
 async function refreshHome() {
   if (document.hidden || S.view !== "home") return;
+  loadWeather().then(renderMorning);
   await loadStatus();
   if (S.pos) { S.nearby = nearbyStops(S.pos); renderHero(); renderNearby(); }
   renderMorning();
@@ -2120,12 +2288,15 @@ async function init() {
   $("#btn-lang").onclick = () => {
     S.lang = S.lang === "tc" ? "sc" : S.lang === "sc" ? "en" : "tc";
     store.set("lang", S.lang); applyPrefs(); renderAll();
+    weatherDetailCache = null; loadWeather().then(renderMorning);
   };
   $("#btn-mode").onclick = () => {
     S.mode = S.mode === "simple" ? "advanced" : "simple";
     store.set("mode", S.mode); applyPrefs(); renderAll();
   };
   $("#btn-ai").onclick = () => openAiAssistant();
+  $("#btn-weather").onclick = openWeatherSheet;
+  cachedWeather();
   $("#seg-nearby").onclick = () => { $("#seg-nearby").setAttribute("aria-selected", "true");
     $("#seg-fav").setAttribute("aria-selected", "false");
     $("#nearby-list").hidden = false; $("#fav-list").hidden = true; };
