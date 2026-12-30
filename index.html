@@ -21,9 +21,7 @@
     <div><strong data-i18n="appName">港行到站</strong><small>TransitPulse HK</small></div>
   </div>
   <div class="top-actions">
-    <button id="btn-ai" class="icon-btn" aria-label="AI 問路">✦</button>
-    <button id="btn-lang" class="icon-btn wide" aria-label="語言 Language">繁</button>
-    <button id="btn-mode" class="icon-btn wide" aria-label="模式">一般</button>
+    <button id="btn-ai" class="icon-btn wide" aria-label="AI 問路">✦ AI</button>
     <button id="btn-weather" class="weather-pill" aria-haspopup="dialog" aria-label="天氣資訊（香港天文台）">
       <span id="weather-icon" aria-hidden="true">🌦</span><strong id="weather-temp">--°</strong><span id="weather-badge" class="weather-badge" hidden aria-label="有天氣警告">⚠</span>
     </button>
@@ -31,6 +29,10 @@
 </header>
 
 <main id="main" tabindex="-1">
+<noscript><div class="card"><h2>港行到站 TransitPulse HK</h2>
+<p>呢個 WebApp 需要 JavaScript 先顯示到即時到站時間。請開啟 JavaScript 後重新整理。</p>
+<p>涵蓋港鐵重鐵、輕鐵、港鐵巴士、九巴／龍運、城巴到站時間，自動定位最近車站同最佳路線規劃。數據來源：DATA.GOV.HK、運輸署、香港天文台。冇廣告、免登入、開源 MIT。</p>
+<p>官方後備：<a href="https://www.mtr.com.hk/">港鐵</a> · <a href="https://www.kmb.hk/">九巴</a> · <a href="https://www.citybus.com.hk/">城巴</a> · <a href="https://www.hkemobility.gov.hk/">香港出行易</a></p></div></noscript>
   <!-- 主頁 -->
   <section class="view" id="view-home" aria-label="主頁">
     <div class="searchbar" role="search">
@@ -46,9 +48,7 @@
       <span aria-hidden="true">›</span>
     </button>
 
-    <div id="morning-card" class="card morning" hidden></div>
 
-    <div id="hero" class="card hero" aria-live="polite"></div>
 
     <div class="card nearby-glance" aria-label="鄰近一眼睇晒">
       <div class="card-head"><strong>👀 鄰近一眼睇晒</strong><span class="spacer"></span>
@@ -62,25 +62,7 @@
       <div id="glance-list" aria-live="polite"></div>
     </div>
 
-    <nav class="tools" aria-label="常用工具">
-      <button data-tool="train"><span class="tool-ic t-train" aria-hidden="true">🚇</span><span data-i18n="nextTrain">下班車</span></button>
-      <button data-tool="bus"><span class="tool-ic t-bus" aria-hidden="true">🚌</span><span data-i18n="nextBus">下班巴士</span></button>
-      <button data-tool="plan"><span class="tool-ic t-plan" aria-hidden="true">🧭</span><span data-i18n="plan">最佳路線</span></button>
-      <button data-tool="fav"><span class="tool-ic t-fav" aria-hidden="true">★</span><span data-i18n="bookmarks">書籤</span></button>
-    </nav>
 
-    <div id="places-row" class="places-row"></div>
-
-    <div class="card map-card">
-      <div class="card-head">
-        <strong data-i18n="nearbyMap">附近地圖</strong>
-        <span class="spacer"></span>
-        <button id="map-toggle" class="mini-btn" aria-expanded="true" data-i18n="collapse">收起</button>
-        <button id="map-full" class="mini-btn" data-i18n="fullscreen">全屏</button>
-      </div>
-      <div id="home-map" class="map" role="application" aria-label="附近車站地圖"></div>
-      <div id="map-filters" class="chips" role="group" aria-label="交通工具篩選"></div>
-    </div>
 
     <div class="segment" role="tablist" aria-label="附近或常用">
       <button role="tab" id="seg-nearby" aria-selected="true" data-i18n="nearby">附近</button>
@@ -89,21 +71,52 @@
     <div id="nearby-list" aria-live="polite"></div>
     <div id="fav-list" hidden></div>
     <p class="fineprint" id="home-updated"></p>
+    <div id="hero" class="card hero" aria-live="polite"></div>
+    <nav class="tools" aria-label="常用工具">
+      <button data-tool="train"><span class="tool-ic t-train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M8 20l2-4M16 20l-2-4"/><circle cx="9" cy="13" r=".6" fill="currentColor"/><circle cx="15" cy="13" r=".6" fill="currentColor"/></svg></span><span data-i18n="nextTrain">下班車</span></button>
+      <button data-tool="bus"><span class="tool-ic t-bus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 10h16M7 20v-4M17 20v-4"/><circle cx="8" cy="13" r=".6" fill="currentColor"/><circle cx="16" cy="13" r=".6" fill="currentColor"/></svg></span><span data-i18n="nextBus">下班巴士</span></button>
+      <button data-tool="plan"><span class="tool-ic t-plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9l-2 5-4 1 2-5z"/></svg></span><span data-i18n="plan">最佳路線</span></button>
+      <button data-tool="fav"><span class="tool-ic t-fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></span><span data-i18n="bookmarks">書籤</span></button>
+    </nav>
+    <div id="places-row" class="places-row"></div>
+    <div class="card map-card collapsed">
+      <div class="card-head">
+        <strong data-i18n="nearbyMap">附近地圖</strong>
+        <span class="spacer"></span>
+        <button id="map-toggle" class="mini-btn" aria-expanded="false">顯示</button>
+        <button id="map-full" class="mini-btn" data-i18n="fullscreen">全屏</button>
+      </div>
+      <div id="home-map" class="map" role="application" aria-label="附近車站地圖"></div>
+      <div id="map-filters" class="chips" role="group" aria-label="交通工具篩選"></div>
+    </div>
+
+    <div id="morning-card" class="card morning" hidden></div>
   </section>
 
   <!-- 港鐵 -->
   <section class="view" id="view-mtr" hidden aria-label="港鐵">
     <h2 data-i18n="mtrTitle">港鐵 · 輕鐵 · 港鐵巴士</h2>
-    <div id="mtr-lines"></div>
+    <h3>📍 附近車站</h3>
+    <div id="mtr-nearby" class="tile-grid" aria-live="polite"></div>
+    <h3>路線</h3>
+    <div id="mtr-lines" class="tile-grid"></div>
     <h3 data-i18n="lrtTitle">輕鐵</h3>
-    <div id="lrt-routes" class="chip-grid"></div>
+    <div id="lrt-routes" class="tile-grid small"></div>
     <h3 data-i18n="mtrBusTitle">港鐵巴士</h3>
-    <div id="mtrbus-routes" class="chip-grid"></div>
+    <div id="mtrbus-routes" class="tile-grid small"></div>
   </section>
 
   <!-- 巴士 -->
   <section class="view" id="view-bus" hidden aria-label="巴士">
     <h2 data-i18n="busTitle">九巴 · 龍運 · 城巴</h2>
+    <div class="card-head"><h3 style="margin:0">⚡ 附近最近巴士</h3><span class="spacer"></span>
+      <span class="chips" id="bus-nearest-toggle" role="group" aria-label="顯示方式">
+        <button data-bn-view="list" aria-pressed="true">列表</button>
+        <button data-bn-view="grid" aria-pressed="false">九宮格</button></span></div>
+    <div id="bus-nearest" aria-live="polite"></div>
+    <h3>📍 附近巴士站</h3>
+    <div id="bus-nearby" class="tile-grid" aria-live="polite"></div>
+    <h3>搜尋路線</h3>
     <div class="searchbar"><span aria-hidden="true">⌕</span>
       <input id="bus-search" type="search" autocomplete="off" data-i18n-ph="busSearchPh" placeholder="輸入路線號碼，例如 968、A21、1">
     </div>
@@ -154,11 +167,11 @@
 </main>
 
 <nav id="bottomnav" aria-label="主要分頁">
-  <button data-view="home" aria-current="page"><span aria-hidden="true">⌂</span><span data-i18n="tabHome">主頁</span></button>
-  <button data-view="mtr"><span aria-hidden="true">🚇</span><span data-i18n="tabMtr">港鐵</span></button>
-  <button data-view="bus"><span aria-hidden="true">🚌</span><span data-i18n="tabBus">巴士</span></button>
-  <button data-view="plan"><span aria-hidden="true">🧭</span><span data-i18n="tabPlan">規劃</span></button>
-  <button data-view="me"><span aria-hidden="true">★</span><span data-i18n="tabMe">我的</span></button>
+  <button data-view="home" aria-current="page"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></span><span data-i18n="tabHome">主頁</span></button>
+  <button data-view="mtr"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M8 20l2-4M16 20l-2-4"/><circle cx="9" cy="13" r=".6" fill="currentColor"/><circle cx="15" cy="13" r=".6" fill="currentColor"/></svg></span><span data-i18n="tabMtr">港鐵</span></button>
+  <button data-view="bus"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 10h16M7 20v-4M17 20v-4"/><circle cx="8" cy="13" r=".6" fill="currentColor"/><circle cx="16" cy="13" r=".6" fill="currentColor"/></svg></span><span data-i18n="tabBus">巴士</span></button>
+  <button data-view="plan"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9l-2 5-4 1 2-5z"/></svg></span><span data-i18n="tabPlan">規劃</span></button>
+  <button data-view="me"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></span><span data-i18n="tabMe">我的</span></button>
 </nav>
 
 <div id="sheet-backdrop" hidden></div>

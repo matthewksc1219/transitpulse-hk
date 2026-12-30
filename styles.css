@@ -195,3 +195,84 @@ html[data-theme="dark"] .weather-hero{background:linear-gradient(135deg,#2a1f0d,
   .brand strong{font-size:.94rem}.weather-pill{padding:0 6px}.icon-btn{min-width:37px}
 }
 .weather-badge[hidden]{display:none!important}
+
+/* 緊急修復：地圖摺疊/全屏/overlay、摺疊卡、緊湊路線行、九宮格 */
+.map-card.collapsed #home-map,.map-card.collapsed #map-filters{display:none}
+.map-card.fullscreen{position:fixed;inset:0;z-index:65;margin:0;border-radius:0;display:flex;flex-direction:column;background:var(--bg)}
+.map-card.fullscreen #home-map{flex:1;height:auto}
+.map-overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;
+  text-align:center;padding:20px;background:rgba(255,248,236,.88);color:var(--text);font-weight:600}
+.map-overlay[hidden]{display:none}
+.stop-card{padding:0;overflow:hidden}
+.stop-head-btn{width:100%;text-align:left;padding:12px 14px;min-height:56px}
+.stop-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.next-fast{margin-left:auto;font-weight:800;color:var(--accent2);white-space:nowrap}
+.fold-arrow{font-size:1.1rem;color:var(--muted)}
+.card-body{padding:0 14px 12px}
+.compact-row{border-top:1px dashed var(--border)}
+.compact-row:first-of-type{border-top:none}
+.compact-main{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 0;min-height:52px}
+.compact-mins{margin-left:auto;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.compact-mins strong{font-size:1rem;color:var(--muted);font-weight:700}
+.compact-mins strong.first{font-size:1.3rem;color:var(--text);font-weight:900}
+.compact-mins .soon-min{color:var(--soon)}
+.dot-sep{color:var(--muted)}
+.compact-detail{padding:0 0 8px 8px;border-left:3px solid var(--border);margin-bottom:8px}
+.show-all-routes{margin:8px 0}
+.loc-cta{text-align:center}
+.tile-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:8px 0}
+@media(min-width:560px){.tile-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:820px){.tile-grid{grid-template-columns:repeat(4,1fr)}}
+.tile-grid.small{grid-template-columns:repeat(3,1fr)}
+@media(min-width:560px){.tile-grid.small{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:12px;text-align:left;display:flex;flex-direction:column;gap:5px;box-shadow:var(--shadow);min-height:104px}
+.tile-bars{display:flex;gap:3px;height:7px;border-radius:99px;overflow:hidden}
+.tile-bars i{flex:1;border-radius:99px}
+.tile-name{font-size:1.12rem;line-height:1.25}
+.tile-eta{display:flex;flex-direction:column;gap:2px;margin-top:auto}
+.tile-route{font-size:.92rem}
+.tile-route strong{font-size:1.08rem}
+.small-tile{min-height:72px;align-items:flex-start;justify-content:center}
+.small-tile strong{font-size:1.25rem}
+.line-tile{min-height:88px}
+
+/* 設計審核：首屏附近優先、字體層級、SVG 圖示、巴士最近 */
+.tool-ic svg,.nav-ic svg{width:26px;height:26px;display:block}
+.nav-ic{display:grid;place-items:center;color:inherit}
+#bottomnav button span:first-child{font-size:inherit}
+.route-no{font-size:1.35rem}
+.compact-main{padding:6px 0;min-height:48px}
+.eta-dest{font-size:1rem;line-height:1.3}
+.eta-dest .dist{font-size:.8rem}
+.card{padding:12px}
+.nearby-glance{margin-top:6px}
+.nearby-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.bn-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 4px;border-top:1px dashed var(--border);min-height:56px}
+.bn-row:first-of-type{border-top:none}
+.bn-mins{margin-left:auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.bn-mins strong{font-size:1.35rem;font-weight:900;white-space:nowrap}
+.bn-tile .bn-mins{margin-left:0;align-items:flex-start}
+.catch{font-size:.8rem;font-weight:700;white-space:nowrap}
+.catch.ok{color:var(--ok)}.catch.run{color:var(--warn)}.catch.miss{color:var(--bad)}
+#bus-nearest-toggle{margin:0}
+
+/* 首屏密度：狀態條一行、鄰近標題唔斷行、strip 細啲 */
+#status-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nearby-glance .card-head strong{white-space:nowrap}
+#radius-chips{margin:0;flex-wrap:nowrap}
+#radius-chips button{padding:4px 10px;min-height:38px;font-size:.92rem}
+.strip-card{min-width:118px;padding:9px}
+.glance-dep .route-no{font-size:1.2rem}
+
+/* 首屏密度第二輪：strip 一行、note 一行、行高收窄，目標首屏≥6班 */
+#glance-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0}
+.strip-card{min-width:0;padding:7px 10px;gap:1px}
+.strip-card strong{font-size:.98rem;white-space:nowrap}
+.strip-dist,.strip-dir{font-size:.82rem;white-space:nowrap}
+.bn-row{padding:6px 2px;min-height:50px}
+.searchbar{margin:4px 0}.status-strip{padding:6px 14px;margin:4px 0}
+.nearby-glance{padding:10px 12px}
+#radius-chips button{white-space:nowrap}
+.bn-row .eta-dest{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bn-row .eta-dest .dist{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
