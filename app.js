@@ -36,7 +36,7 @@ const I18N = {
     lastResult:"上次結果", offline:"離線，顯示上次結果", install:"加入主畫面", close:"關閉",
     total:"總時間", walkTotal:"步行", waitTotal:"等候（估）", transfers:"轉車", fareTotal:"車費合計",
     fareDetail:"車費明細", fareNA:"未提供", steps:"逐步指引", openNav:"步行導航交地圖 App",
-    prefModes:"交通偏好", onlyMtr:"只搭港鐵", noBus:"唔搭巴士", allModes:"全部交通",
+    glance:"👀 鄰近一眼睇晒", nearbyLife:"附近生活", nearbyStops:"📍 附近車站", routes:"路線", nearbyBus:"⚡ 附近最近巴士", busStops:"📍 附近巴士站", searchRoute:"搜尋路線", moreOptions:"更多選項", posBtn:"📍 目前位置", viaPh:"例如：先去學校", listView:"列表", gridView:"九宮格", showMap:"顯示", prefModes:"交通偏好", onlyMtr:"只搭港鐵", noBus:"唔搭巴士", allModes:"全部交通",
   },
   sc: { skip:"跳去主要内容", appName:"港行到站", searchPh:"想去哪里？路线／车站／地址", statusLoading:"车务状况载入中…",
     nextTrain:"下班车", nextBus:"下班巴士", plan:"最佳路线", bookmarks:"书签", nearbyMap:"附近地图", collapse:"收起", expand:"展开",
@@ -66,7 +66,7 @@ const I18N = {
     lastResult:"上次结果", offline:"离线，显示上次结果", install:"加入主画面", close:"关闭",
     total:"总时间", walkTotal:"步行", waitTotal:"等候（估）", transfers:"转车", fareTotal:"车费合计",
     fareDetail:"车费明细", fareNA:"未提供", steps:"逐步指引", openNav:"步行导航交地图 App",
-    prefModes:"交通偏好", onlyMtr:"只搭港铁", noBus:"不搭巴士", allModes:"全部交通",
+    glance:"👀 邻近一眼看完", nearbyLife:"附近生活", nearbyStops:"📍 附近车站", routes:"路线", nearbyBus:"⚡ 附近最近巴士", busStops:"📍 附近巴士站", searchRoute:"搜寻路线", moreOptions:"更多选项", posBtn:"📍 目前位置", viaPh:"例如：先去学校", listView:"列表", gridView:"九宫格", showMap:"显示", prefModes:"交通偏好", onlyMtr:"只搭港铁", noBus:"不搭巴士", allModes:"全部交通",
   },
   en: { skip:"Skip to content", appName:"TransitPulse HK", searchPh:"Where to? Route / station / address", statusLoading:"Loading service status…",
     nextTrain:"Next train", nextBus:"Next bus", plan:"Best route", bookmarks:"Bookmarks", nearbyMap:"Nearby map", collapse:"Collapse", expand:"Expand",
@@ -96,7 +96,7 @@ const I18N = {
     lastResult:"Last result", offline:"Offline — showing last result", install:"Add to home screen", close:"Close",
     total:"Total", walkTotal:"Walk", waitTotal:"Wait (est.)", transfers:"Transfers", fareTotal:"Total fare",
     fareDetail:"Fare breakdown", fareNA:"Not provided", steps:"Step by step", openNav:"Walking nav in map app",
-    prefModes:"Mode preference", onlyMtr:"MTR only", noBus:"No bus", allModes:"All modes",
+    glance:"👀 Nearby at a glance", nearbyLife:"Nearby life", nearbyStops:"📍 Nearby stops", routes:"Routes", nearbyBus:"⚡ Next buses near you", busStops:"📍 Nearby bus stops", searchRoute:"Search route", moreOptions:"More options", posBtn:"📍 Current location", viaPh:"e.g. via school", listView:"List", gridView:"Grid", showMap:"Show", prefModes:"Mode preference", onlyMtr:"MTR only", noBus:"No bus", allModes:"All modes",
   },
 };
 const store = {
@@ -120,6 +120,7 @@ const S = {
   planFrom: null, planTo: null, planVia: null, trip: null, alight: null,
 };
 const t = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.tc[k] || k;
+const tri = (tc, sc, en) => S.lang === "en" ? en : S.lang === "sc" ? sc : tc;
 const nameOf = o => S.lang === "en" ? (o.en || o.tc) : S.lang === "sc" ? (o.sc || o.tc) : o.tc;
 function applyI18n() {
   document.documentElement.lang = S.lang === "en" ? "en" : S.lang === "sc" ? "zh-Hans" : "zh-Hant-HK";
@@ -127,6 +128,10 @@ function applyI18n() {
   $$("[data-i18n-ph]").forEach(el => el.placeholder = t(el.dataset.i18nPh));
   const bl = $("#btn-lang"); if (bl) bl.textContent = S.lang === "tc" ? "繁" : S.lang === "sc" ? "简" : "EN";
   const bm = $("#btn-mode"); if (bm) bm.textContent = S.mode === "simple" ? t("general") : t("advanced");
+  $$("#radius-chips button").forEach(b => {
+    const r = +b.dataset.radius;
+    b.textContent = r >= 1000 ? (r / 1000) + tri("公里", "公里", " km") : r + tri("米", "米", " m");
+  });
 }
 function applyPrefs() {
   const h = document.documentElement;
@@ -186,6 +191,21 @@ const API = {
 };
 function cacheEta(key, val) { etaCache.set(key, { val, at: Date.now() }); store.set("etaCache", { [key]: { val, at: Date.now() } }); return val; }
 function cachedEta(key) { return etaCache.get(key) || store.get("etaCache", {})[key] || null; }
+/* 舊 ETA 標示：任何一部分係快取/失敗後備或過時，都要標「上次結果＋時間」唔好扮即時 */
+function etaStaleInfo(parts) {
+  const list = (parts || []).filter(Boolean);
+  if (!list.length) return null;
+  const oldest = Math.min(...list.map(p => p.at || Date.now()));
+  const fromCache = list.some(p => p.cached || (p.error && p.list && p.list.length));
+  if (!fromCache && L.staleLevel(oldest) === "fresh") return null;
+  return { at: oldest, minsAgo: Math.max(1, Math.round((Date.now() - oldest) / 60000)) };
+}
+function etaStaleHtml(parts) {
+  const s = etaStaleInfo(parts);
+  if (!s) return "";
+  return `<p class="fineprint stale-note">⚠ ${t("lastResult")} ${L.clockOf(new Date(s.at).toISOString())}` +
+    tri(`（${s.minsAgo} 分鐘前，唔係即時）`, `（${s.minsAgo} 分钟前，不是即时）`, ` (${s.minsAgo} min ago, not live)`) + `</p>`;
+}
 
 async function etaMtrStation(code) {
   const rail = S.data.rail, st = rail.stations[code];
@@ -371,7 +391,7 @@ function compactEtaHtml(groups, limit = 3, showAll = false) {
     </div>`;
   }).join("");
   const more = !showAll && groups.length > limit
-    ? `<button class="mini-btn show-all-routes" data-show-all>顯示全部 ${groups.length} 條路線方向 ▾</button>` : "";
+    ? `<button class="mini-btn show-all-routes" data-show-all>${tri(`顯示全部 ${groups.length} 條路線方向`,`显示全部 ${groups.length} 条路线方向`,`Show all ${groups.length} routes`)} ▾</button>` : "";
   return rows + more;
 }
 
@@ -550,13 +570,35 @@ let homeMap = null, planMap = null;
 const MODE_COLOR = { mtr: "#c0392b", lrt: "#7c3aed", mtrbus: "#0891b2", kmb: "#dc2626", ctb: "#2563eb" };
 
 /* ---------- 定位（只在裝置即時用） ---------- */
-function requestLocation() {
+function requestLocation(userInitiated) {
+  // 用戶撳掣先算同意（onclick 傳入 event 都係用戶主動）；fresh 開頁唔自動彈定位
+  if (userInitiated) store.set("locConsent", true);
   if (!navigator.geolocation) { S.posState = "unsupported"; renderHero(); return; }
   S.posState = "locating"; renderHero();
   navigator.geolocation.getCurrentPosition(
-    p => { S.pos = { lat: p.coords.latitude, lon: p.coords.longitude }; S.posAccuracy = p.coords.accuracy; S.posState = "ok"; onLocated(); startWatch(); },
+    p => { store.set("locConsent", true); S.pos = { lat: p.coords.latitude, lon: p.coords.longitude }; S.posAccuracy = p.coords.accuracy; S.posState = "ok"; onLocated(); startWatch(); },
     e => { S.posState = e.code === 1 ? "denied" : "failed"; renderHero(); renderNearby(); },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+}
+/* fresh 開頁：已同意過（本機記錄或瀏覽器已授權）先自動定位，否則先講明用途俾用戶揀 */
+async function maybeAutoLocate() {
+  if (store.get("locConsent", false)) { requestLocation(false); return; }
+  S.posState = "consent"; renderHero(); renderNearby();
+}
+function locConsentHtml() {
+  return `<div class="big">📍 ${tri("用定位睇附近車站？", "用定位看附近车站？", "Use location for nearby stops?")}</div>
+    <p>${tri("定位用嚟計最近車站、步行距離同趕唔趕得切。", "定位用来计算最近车站、步行距离和赶不赶得及。", "Location works out nearest stops, walking distance and whether you can catch the next departure.")}</p>
+    <p class="fineprint">${tri("私隱分層：① 定位只喺你部裝置即時計算，唔儲存、唔上傳；② 地址搜尋只傳你打嘅文字去地政總署；③ AI 只傳你打嘅文字同方案摘要，唔傳座標；④ 收藏／設定／Key 只存裝置；⑤ 交接去叫車平台唔會自動傳定位。",
+      "隐私分层：① 定位只在你的装置即时计算，不储存、不上传；② 地址搜寻只传你打的文字去地政总署；③ AI 只传你打的文字和方案摘要，不传坐标；④ 收藏／设置／Key 只存装置；⑤ 交接去叫车平台不会自动传定位。",
+      "Privacy, in layers: ① location is calculated on your device only — never stored or uploaded; ② address search sends only the text you type to the Lands Department; ③ AI receives only your text and a plan summary, never coordinates; ④ saves/settings/keys stay on-device; ⑤ handoffs never send your location automatically.")}</p>
+    <div class="chips"><button class="primary" data-loc-consent>${tri("允許定位", "允许定位", "Allow location")}</button>
+    <button data-loc-decline>${tri("唔用定位，手動搜尋", "不用定位，手动搜寻", "No location — search manually")}</button></div>`;
+}
+function bindLocConsent(root) {
+  root.querySelectorAll("[data-loc-consent]").forEach(b => b.onclick = () => requestLocation(true));
+  root.querySelectorAll("[data-loc-decline]").forEach(b => b.onclick = () => {
+    S.posState = "manual"; renderHero(); renderNearby(); $("#global-search").focus();
+  });
 }
 let watchId = null;
 function startWatch() {
@@ -581,8 +623,11 @@ function nearestByMode(pos) {
 }
 async function renderHero() {
   const el = $("#hero");
-  if (S.posState === "locating" || S.posState === "idle") {
-    el.innerHTML = `<div class="big">📍 ${t("locating")}</div><p class="fineprint">${S.lang === "en" ? "Location is used on this device only, never stored or uploaded." : "定位只在裝置即時用，唔儲存、唔上傳。"}</p>`;
+  if (S.posState === "consent" || S.posState === "idle") {
+    el.innerHTML = locConsentHtml(); bindLocConsent(el); return;
+  }
+  if (S.posState === "locating") {
+    el.innerHTML = `<div class="big">📍 ${t("locating")}</div><p class="fineprint">${tri("定位只在裝置即時用，唔儲存、唔上傳。", "定位只在装置即时用，不储存、不上传。", "Location is used on this device only, never stored or uploaded.")}</p>`;
     return;
   }
   if (!S.pos) {
@@ -600,7 +645,8 @@ async function renderHero() {
     <div class="big">${esc(nameOf(first))}</div>
     <div>${t("walk")} ${L.fmtDist(first.dist)} · ${t("walk")}約 ${Math.max(1, Math.round(L.walkMinutes(first.dist)))} ${t("minutes")}</div>
     <div id="hero-eta"><p class="fineprint">${t("statusLoading")}</p></div>`;
-  const { list, at, error } = await stopEtas(first);
+  const heroPart = await stopEtas(first);
+  const { list, at, error } = heroPart;
   const groups = groupEtas(list, 3).slice(0, S.mode === "simple" ? 2 : 4);
   const walkMin = L.walkMinutes(first.dist);
   let leaveHtml = "";
@@ -614,9 +660,10 @@ async function renderHero() {
   }
   $("#hero-eta").innerHTML = (error && !list.length ? `<p class="warn-text">${t("fetchFail")}</p>` :
     compactEtaHtml(groups, groups.length, true) || `<p>${t("noService")}</p>`) +
-    leaveHtml + `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(at).toISOString())} · ${t("source")} ${MODE_LABEL[first.mode]}</p>
-    <div class="chips"><button data-hero-open>${S.lang === "en" ? "All departures" : "全部班次"}</button>
+    leaveHtml + etaStaleHtml([heroPart]) + `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(at).toISOString())} · ${t("source")} ${MODE_LABEL[first.mode]}</p>
+    <div class="chips"><button data-hero-open>${tri("全部班次", "全部班次", "All departures")}</button>
     <button data-hero-plan>${t("plan")}</button></div>`;
+  $("#hero-eta").classList.toggle("stale", !!etaStaleInfo([heroPart]));
   el.querySelector("[data-hero-open]").onclick = () => openStopSheet(first);
   el.querySelector("[data-hero-plan]").onclick = () => { switchView("plan"); $("#plan-to").focus(); };
 }
@@ -627,7 +674,7 @@ async function renderNearby() {
   const el = $("#nearby-list");
   if (!S.pos) {
     el.innerHTML = `<div class="card"><p class="big">📍 ${t("locDenied")}</p>
-      <button class="primary big" id="nearby-locate">允許定位</button>
+      <button class="primary big" id="nearby-locate">${tri("允許定位","允许定位","Allow location")}</button>
       <button class="ghost big" id="nearby-manual">${t("locManual")}</button></div>`;
     $("#nearby-locate").onclick = requestLocation;
     $("#nearby-manual").onclick = () => { window.scrollTo({top:0}); $("#global-search").focus(); };
@@ -639,10 +686,8 @@ async function renderNearby() {
   nearbyCards = L.mergeNearbyStops(stops).slice(0, limit);
   const savedKey = store.get("expandedStop", null);
   let expandedKey = nearbyCards.some(c => c.key === savedKey) ? savedKey : nearbyCards[0]?.key;
-  el.innerHTML = `<div class="chips" role="group" aria-label="排序">
-      <button data-nsort="earliest" aria-pressed="${S.nearbySort === "earliest"}">⚡ ${t("earliest")}</button>
-      <button data-nsort="dist" aria-pressed="${S.nearbySort === "dist"}">📍 ${t("byDist")}</button></div>` +
-    nearbyCards.map((c, i) => {
+  $$("[data-nsort]").forEach(b => b.setAttribute("aria-pressed", b.dataset.nsort === S.nearbySort));
+  el.innerHTML = nearbyCards.map((c, i) => {
       const open = c.key === expandedKey;
       return `<div class="stop-card ${open ? "open" : "folded"}" data-card="${i}" data-key="${esc(c.key)}">
       <button class="stop-head-btn" data-fold="${i}" aria-expanded="${open}">
@@ -652,10 +697,9 @@ async function renderNearby() {
         <span class="next-fast" data-next>…</span><span class="fold-arrow" aria-hidden="true">${open ? "▾" : "▸"}</span></span>
       </button>
       <div class="card-body" ${open ? "" : "hidden"}><div class="card-eta"><p class="fineprint">${t("statusLoading")}</p></div>
-      <button class="mini-btn" data-open-sheet="${i}">全部班次／收藏／規劃 ›</button></div></div>`;
+      <button class="mini-btn" data-open-sheet="${i}">${tri("全部班次／收藏／規劃","全部班次／收藏／规划","All departures / save / plan")} ›</button></div></div>`;
     }).join("");
-  el.querySelectorAll("[data-nsort]").forEach(b => b.onclick = () => { S.nearbySort = b.dataset.nsort; renderNearby(); });
-  el.querySelectorAll("[data-fold]").forEach(b => b.onclick = () => {
+    el.querySelectorAll("[data-fold]").forEach(b => b.onclick = () => {
     const card = nearbyCards[+b.dataset.fold];
     const wasOpen = card.key === expandedKey;
     expandedKey = wasOpen ? null : card.key;
@@ -675,7 +719,7 @@ async function renderNearby() {
   for (let _b = 0; _b < nearbyCards.length; _b += 4) await Promise.all(nearbyCards.slice(_b, _b + 4).map(async (c, _j) => { const i = _b + _j;
     const parts = await Promise.all(c.stops.map(s => stopEtas(s)));
     const list = L.mergeJointEtas(parts.flatMap(p => p.list)).sort((a, b) => new Date(a.eta) - new Date(b.eta));
-    c.etas = list; c.at = Math.max(...parts.map(p => p.at)); c.error = parts.every(p => p.error);
+    c.etas = list; c.at = Math.min(...parts.map(p => p.at)); c.error = parts.every(p => p.error); c.parts = parts;
     const walk = L.walkMinutes(c.dist);
     const catchable = list.find(e => L.displayMins(e) >= walk);
     c.earliestArrival = catchable ? walk + Math.max(0, L.displayMins(catchable) - walk) : 999;
@@ -690,12 +734,11 @@ async function renderNearby() {
     const routeLimit = S.mode === "simple" ? 3 : 5;
     card.innerHTML = (c.error && !list.length ? `<p class="warn-text">${t("fetchFail")}</p>` :
       compactEtaHtml(groups, routeLimit) || `<p>${t("noService")}</p>`) +
-      `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(c.at).toISOString())}${L.staleLevel(c.at) !== "fresh" ? " · ⚠ " + t("lastResult") + "（" + Math.max(1, Math.round((Date.now() - c.at) / 60000)) + " 分鐘前）" : ""}</p>`;
-    card.classList.toggle("stale", L.staleLevel(c.at) === "stale" || (c.error && list.length > 0));
+      etaStaleHtml(parts) + `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(Math.max(...parts.map(p => p.at))).toISOString())}</p>`;
+    card.classList.toggle("stale", !!etaStaleInfo(parts));
     const showAll = card.querySelector("[data-show-all]");
     if (showAll) showAll.onclick = () => {
-      card.innerHTML = compactEtaHtml(groups, groups.length, true) +
-        `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(c.at).toISOString())}</p>`;
+      card.innerHTML = etaStaleHtml(c.parts || []) + compactEtaHtml(groups, groups.length, true);
     };
     if (S.notify && list.length && L.displayMins(list[0]) <= 3 && c.dist < 400)
       alertCard("soon-" + c.key + list[0].eta, "⚡ " + t("soon"),
@@ -731,20 +774,39 @@ function bearingArrow(from, to) {
   const x = Math.cos(from.lat * Math.PI / 180) * Math.sin(to.lat * Math.PI / 180) -
     Math.sin(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * Math.cos((to.lon - from.lon) * Math.PI / 180);
   const deg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-  return ["⬆ 北","↗ 東北","➡ 東","↘ 東南","⬇ 南","↙ 西南","⬅ 西","↖ 西北"][Math.round(deg / 45) % 8];
+  const dirs = S.lang === "en" ? ["⬆ N","↗ NE","➡ E","↘ SE","⬇ S","↙ SW","⬅ W","↖ NW"]
+    : S.lang === "sc" ? ["⬆ 北","↗ 东北","➡ 东","↘ 东南","⬇ 南","↙ 西南","⬅ 西","↖ 西北"]
+    : ["⬆ 北","↗ 東北","➡ 東","↘ 東南","⬇ 南","↙ 西南","⬅ 西","↖ 西北"];
+  return dirs[Math.round(deg / 45) % 8];
 }
 function catchLabel(etaMin, walkMin) {
-  if (etaMin >= walkMin + 1) return '<span class="catch ok">✅ 趕得切</span>';
-  if (etaMin >= walkMin - 1) return '<span class="catch run">🏃 要跑</span>';
-  return '<span class="catch miss">✕ 趕唔切，搭下班</span>';
+  if (etaMin >= walkMin + 1) return `<span class="catch ok">✅ ${tri("趕得切","赶得及","You can make it")}</span>`;
+  if (etaMin >= walkMin - 1) return `<span class="catch run">🏃 ${tri("要跑","要跑","Hurry")}</span>`;
+  return `<span class="catch miss">✕ ${tri("趕唔切，搭下班","赶不及，搭下班","Too tight — next one")}</span>`;
+}
+/* 首屏主角：最近一班大卡，一眼決定出唔出門 */
+function renderGlanceHero(e, parts) {
+  const el = $("#glance-hero"); if (!el) return;
+  if (!e) { el.innerHTML = ""; return; }
+  const walk = L.walkMinutes(e.dist);
+  const dest = S.lang === "en" ? e.destEn : e.destTc;
+  el.innerHTML = `<button class="glance-hero${etaStaleInfo(parts) ? " stale" : ""}" id="glance-hero-btn">
+    <span class="gh-main">
+      <span class="gh-stop">${esc(S.lang === "en" ? e.card.en : e.card.tc)}</span>
+      <span class="gh-sub">${Math.round(e.dist)} ${tri("米","米","m")} · ${tri("行約","步行约","walk ~")}${Math.max(1, Math.round(walk))} ${t("minutes")} ${bearingArrow(S.pos, e.card)}</span>
+      <span class="gh-route"><strong>${esc(e.route)}</strong> ${esc(t("towards"))} ${esc(dest || "")}${e.plat ? ` · ${t("platform")} ${esc(e.plat)}` : ""}</span>
+    </span>
+    <span class="gh-mins"><strong class="${e.mins <= 3 ? "soon-min" : ""}" data-eta-epoch="${e.eta ? new Date(e.eta).getTime() : ""}" data-mins-at-fetch="${e.minsAtFetch ?? ""}" data-fetched-at="${e.fetchedAt ?? ""}">${esc(L.fmtEta(e.mins, S.lang))}</strong>${catchLabel(e.mins, walk)}</span>
+  </button>`;
+  el.querySelector("#glance-hero-btn").onclick = () => openStopSheet(e.card.stops[0], e.card);
 }
 async function renderGlance() {
   const strip = $("#nearby-strip"), list = $("#glance-list");
   if (!strip || !S.pos) {
-    if (strip) strip.innerHTML = `<div class="loc-cta"><p>📍 ${t("locDenied")}</p>
-      <button class="primary big" id="glance-locate">允許定位</button>
+    if (strip) strip.innerHTML = `<div class="loc-cta"><p>📍 ${S.posState === "consent" ? tri("用定位睇附近車站、步行距離同趕唔趕得切？", "用定位看附近车站、步行距离和赶不赶得及？", "Use location for nearby stops, walking distance and catchability?") : t("locDenied")}</p>
+      <button class="primary big" id="glance-locate">${tri("允許定位","允许定位","Allow location")}</button>
       <button class="ghost big" id="glance-manual">${t("locManual")}</button>
-      <p class="fineprint">或者手動揀地區：</p>
+      <p class="fineprint">${tri("定位只喺裝置即時用，唔儲存唔上傳。或者手動揀地區：","定位只在装置即时用，不储存不上传。或者手动选地区：","Location stays on-device, never stored or uploaded. Or pick an area:")}</p>
       <div class="chips" style="justify-content:center">${["天水圍","元朗","屯門","荃灣","旺角","中環","沙田","將軍澳"].map(a=>`<button data-area="${a}">${a}</button>`).join("")}</div></div>`;
     const gl = $("#glance-locate"); if (gl) gl.onclick = requestLocation;
     strip.querySelectorAll("[data-area]").forEach(b => b.onclick = () => setManualArea(b.dataset.area));
@@ -752,30 +814,52 @@ async function renderGlance() {
     if (list) list.innerHTML = "";
     return;
   }
-  const radius = S.radius || 500;
-  const stops = nearbyStops(S.pos, 200).filter(x => x.dist <= radius);
-  const cards = L.mergeNearbyStops(stops).slice(0, 20);
+  // 半徑內冇站自動擴大，同下面附近列表（1500 米）用同一邏輯，唔好一邊話冇一邊有
+  const wanted = S.radius || 500;
+  const allNear = nearbyStops(S.pos, 200);
+  let radius = wanted, cards = [];
+  for (const r of [300, 500, 1000, 1500].filter(x => x >= wanted)) {
+    radius = r;
+    cards = L.mergeNearbyStops(allNear.filter(x => x.dist <= r)).slice(0, 20);
+    if (cards.length) break;
+  }
+  const expanded = radius > wanted;
+  if (expanded && radius <= 1000) { // 同步 chip 高亮到實際半徑，唔好標示同內容唔一致
+    $$("#radius-chips button").forEach(x => x.setAttribute("aria-pressed", +x.dataset.radius === radius));
+  }
+  const radiusLabel = r => r >= 1000 ? (r / 1000) + tri(" 公里", " 公里", " km") : r + tri(" 米", " 米", " m");
   $("#glance-note").textContent =
-    `半徑 ${radius >= 1000 ? "1 公里" : radius + " 米"} · 步行距離為直線，分鐘以路網係數估算` +
-    (S.posAccuracy ? ` · 定位誤差約 ±${Math.round(S.posAccuracy)} 米${S.posAccuracy > 80 ? "（較唔準，距離只供參考）" : ""}` : "");
+    (expanded ? tri(`${radiusLabel(wanted)}內未有車站，已自動擴大至 ${radiusLabel(radius)}。`,
+      `${radiusLabel(wanted)}内未有车站，已自动扩大至 ${radiusLabel(radius)}。`,
+      `No stops within ${radiusLabel(wanted)} — widened to ${radiusLabel(radius)}.`) + " " : "") +
+    tri(`半徑 ${radiusLabel(radius)} · 步行距離為直線，分鐘以路網係數估算`,
+      `半径 ${radiusLabel(radius)} · 步行距离为直线，分钟以路网系数估算`,
+      `Radius ${radiusLabel(radius)} · straight-line distance, walk time estimated`) +
+    (S.posAccuracy ? tri(` · 定位誤差約 ±${Math.round(S.posAccuracy)} 米${S.posAccuracy > 80 ? "（較唔準，距離只供參考）" : ""}`,
+      ` · 定位误差约 ±${Math.round(S.posAccuracy)} 米${S.posAccuracy > 80 ? "（较不准，距离只供参考）" : ""}`,
+      ` · GPS ±${Math.round(S.posAccuracy)} m${S.posAccuracy > 80 ? " (rough — distances indicative)" : ""}`) : "");
   if (!cards.length) {
-    strip.innerHTML = `<p class="fineprint">半徑內未有車站，試下加大半徑。</p>`; list.innerHTML = ""; return;
+    const nearest = allNear[0];
+    strip.innerHTML = `<p class="fineprint">${tri("1.5 公里內未有車站", "1.5 公里内未有车站", "No stops within 1.5 km")}` +
+      (nearest ? tri(`，最近係${esc(nameOf(nearest))}約 ${L.fmtDist(nearest.dist)}。`, `，最近是${esc(nameOf(nearest))}约 ${L.fmtDist(nearest.dist)}。`, `; nearest is ${esc(nameOf(nearest))}, about ${L.fmtDist(nearest.dist)} away.`) : "。") + `</p>`;
+    list.innerHTML = ""; const gh = $("#glance-hero"); if (gh) gh.innerHTML = ""; return;
   }
   strip.innerHTML = cards.map((c, i) => `<button class="strip-card" role="option" data-glance="${i}"
       aria-selected="${i === (S.glanceIdx || 0)}">
       <span class="strip-icons">${uniqModes(c.stops).map(m => MODE_ICON[m]).join("")}</span>
       <strong>${esc(S.lang === "en" ? c.en : c.tc)}</strong>
-      <span class="strip-dist">${Math.round(c.dist)} 米 · 行約 ${Math.max(1, Math.round(L.walkMinutes(c.dist)))} 分鐘</span>
+      <span class="strip-dist">${Math.round(c.dist)} ${tri("米","米","m")} · ${tri("行約","步行约","walk ~")}${Math.max(1, Math.round(L.walkMinutes(c.dist)))} ${t("minutes")}</span>
       <span class="strip-dir">${bearingArrow(S.pos, c)}</span></button>`).join("");
   const showNearest = async () => {
     S.glanceIdx = -1;
     strip.querySelectorAll("[data-glance]").forEach(b => b.setAttribute("aria-selected", "false"));
-    list.innerHTML = `<p class="fineprint">⚡ 附近最近到站載入中…</p>`;
+    list.innerHTML = `<p class="fineprint">⚡ ${tri("附近最近到站載入中…","附近最近到站载入中…","Loading nearest departures…")}</p>`;
     const top = cards.slice(0, 10);
-    const all = [];
+    const all = [], allParts = [];
     for (let b = 0; b < top.length; b += 4) {
       const parts = await Promise.all(top.slice(b, b + 4).map(async c => {
         const ps = await Promise.all(c.stops.map(x => stopEtas(x)));
+        allParts.push(...ps);
         return { c, list: L.mergeJointEtas(ps.flatMap(x => x.list)) };
       }));
       for (const { c, list: l } of parts) for (const e of l.slice(0, 6))
@@ -786,13 +870,14 @@ async function renderGlance() {
       .sort((a, b) => a.mins - b.mins)
       .filter(e => { const k = e.route + "|" + e.dir + "|" + e.card.key + "|" + e.mins; if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, 10);
-    list.innerHTML = `<p class="fineprint" style="margin:4px 0">⚡ 附近最近到站（撳上面車站睇嗰站全部）</p>` +
+    renderGlanceHero(sorted.find(e => e.card.key === cards[0].key) || sorted[0], allParts);
+    list.innerHTML = etaStaleHtml(allParts) + `<p class="fineprint" style="margin:4px 0">⚡ ${tri("附近最近到站（撳上面車站睇嗰站全部）","附近最近到站（按上面车站看该站全部）","Nearest departures (tap a stop above for all)")}</p>` +
       (sorted.length ? sorted.map((e, i) => {
         const walk = L.walkMinutes(e.dist);
         return `<button class="bn-row glance-dep" data-dep="${i}">
           <span class="route-no">${esc(e.route)}</span>
           <span class="eta-dest">${esc(t("towards"))} ${esc(S.lang === "en" ? e.destEn : e.destTc)}${e.plat ? ` · ${t("platform")} ${esc(e.plat)}` : ""}
-            <small class="dist">${esc(S.lang === "en" ? e.card.en : e.card.tc)} · ${Math.round(e.dist)} 米 · 行約 ${Math.max(1, Math.round(walk))} 分鐘 ${bearingArrow(S.pos, e.card)}</small></span>
+            <small class="dist">${esc(S.lang === "en" ? e.card.en : e.card.tc)} · ${Math.round(e.dist)} ${tri("米","米","m")} · ${tri("行約","步行约","walk ~")}${Math.max(1, Math.round(walk))} ${t("minutes")} ${bearingArrow(S.pos, e.card)}</small></span>
           <span class="bn-mins"><strong class="${e.mins <= 3 ? "soon-min" : ""}" data-eta-epoch="${e.eta ? new Date(e.eta).getTime() : ""}" data-mins-at-fetch="${e.minsAtFetch ?? ""}" data-fetched-at="${e.fetchedAt ?? ""}">${esc(L.fmtEta(e.mins, S.lang))}</strong>${catchLabel(e.mins, walk)}</span></button>`;
       }).join("") : `<p>${t("fetchFail")}</p>`);
     list.querySelectorAll("[data-dep]").forEach(b => b.onclick = () => {
@@ -807,9 +892,9 @@ async function renderGlance() {
     const parts = await Promise.all(c.stops.map(x => stopEtas(x)));
     const etas = L.mergeJointEtas(parts.flatMap(x => x.list)).sort((a, b) => new Date(a.eta) - new Date(b.eta));
     const groups = groupEtas(etas, 3).slice(0, 6);
-    list.innerHTML = (groups.length ? compactEtaHtml(groups, groups.length, true)
+    list.innerHTML = etaStaleHtml(parts) + (groups.length ? compactEtaHtml(groups, groups.length, true)
       : `<p class="glance-none">${parts.every(x => x.error) ? t("fetchFail") : t("noService") + "（尾班已過／暫無班次）"}</p>`) +
-      `<button class="mini-btn" id="glance-back">⚡ 返去附近最近到站</button>`;
+      `<button class="mini-btn" id="glance-back">⚡ ${tri("返去附近最近到站","返回附近最近到站","Back to nearest")}</button>`;
     const back = list.querySelector("#glance-back"); if (back) back.onclick = showNearest;
   };
   strip.querySelectorAll("[data-glance]").forEach(b => b.onclick = () => show(+b.dataset.glance));
@@ -817,31 +902,51 @@ async function renderGlance() {
 }
 
 /* ---------- 車務狀況 / 事故 / 天氣 ---------- */
-let trafficNews = [];
+let trafficNews = store.get("trafficCache", { news: [], at: 0 }).news || [];
+let trafficState = { ok: null, at: 0, lastOkAt: store.get("trafficCache", { at: 0 }).at || 0 };
 async function loadStatus() {
   try {
     const r = await fetch(API.traffic);
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const text = await r.text();
     const doc = new DOMParser().parseFromString(text, "text/xml");
-    trafficNews = [...doc.querySelectorAll("message")].map(m => ({
+    const parsed = [...doc.querySelectorAll("message")].map(m => ({
       id: m.querySelector("msgID")?.textContent, status: m.querySelector("CurrentStatus")?.textContent,
       tc: m.querySelector("ChinText")?.textContent?.trim(), en: m.querySelector("EngText")?.textContent?.trim(),
       date: m.querySelector("ReferenceDate")?.textContent })).filter(x => x.tc);
+    trafficNews = parsed;
+    trafficState = { ok: true, at: Date.now(), lastOkAt: Date.now() };
+    store.set("trafficCache", { news: parsed.slice(0, 30), at: trafficState.lastOkAt });
     S.health.traffic = { ok: true, at: Date.now() };
-  } catch (e) { S.health.traffic = { ok: false, at: Date.now(), err: String(e) }; }
+  } catch (e) {
+    trafficState = { ok: false, at: Date.now(), lastOkAt: trafficState.lastOkAt };
+    S.health.traffic = { ok: false, at: Date.now(), err: String(e) };
+  }
   const active = trafficNews.filter(x => x.status === "2" || x.status === "1");
-  $("#status-dot").className = "dot" + (active.length ? " warn" : " ok");
-  $("#status-text").textContent = active.length
-    ? `${t("incidents")} ${active.length}：${(S.lang === "en" ? active[0].en : active[0].tc || "").slice(0, 42)}…`
-    : (S.lang === "en" ? "Traffic: no major incidents reported" : "車務狀況：暫無重大事故報告");
+  $("#status-dot").className = "dot" + (!trafficState.ok ? " bad" : active.length ? " warn" : " ok");
+  $("#status-text").textContent = !trafficState.ok
+    ? tri(`交通消息取唔到${trafficState.lastOkAt ? `（最後成功 ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())}）` : ""}，撳入重試`,
+        `交通消息取不到${trafficState.lastOkAt ? `（最后成功 ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())}）` : ""}，按入重试`,
+        `Traffic news unavailable${trafficState.lastOkAt ? ` (last OK ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())})` : ""} — tap to retry`)
+    : active.length
+      ? `${t("incidents")} ${active.length}：${S.lang === "en" ? active[0].en : active[0].tc || ""}`
+      : tri(`車務狀況：暫無重大事故報告（${L.clockOf(new Date(trafficState.lastOkAt).toISOString())} 更新）`,
+          `车务状况：暂无重大事故报告（${L.clockOf(new Date(trafficState.lastOkAt).toISOString())} 更新）`,
+          `Traffic: no major incidents reported (updated ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())})`);
   renderMorning(active);
   checkSubscriptions();
 }
 $("#status-strip").onclick = () => {
-  openSheet(t("incidents"), trafficNews.length ? trafficNews.slice(0, 20).map(x =>
+  const failNote = !trafficState.ok
+    ? `<p class="warn-text">${tri("交通消息取唔到，唔代表冇事故。", "交通消息取不到，不代表没有事故。", "Traffic news unavailable — that does not mean there are no incidents.")}` +
+      (trafficState.lastOkAt ? tri(`最後成功 ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())}，下面係上次結果。`, `最后成功 ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())}，下面是上次结果。`, ` Last OK ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())}; showing last result below.`) : "") +
+      `</p><div class="chips"><button class="primary" id="traffic-retry">${tri("重試", "重试", "Retry")}</button></div>`
+    : `<p class="fineprint">${t("updated")} ${L.clockOf(new Date(trafficState.lastOkAt).toISOString())} · ${t("source")} ${tri("運輸署特別交通消息", "运输署特别交通消息", "TD Special Traffic News")}</p>`;
+  openSheet(t("incidents"), failNote + (trafficNews.length ? trafficNews.slice(0, 20).map(x =>
     `<div class="step"><span class="ic">⚠</span><div>${esc(S.lang === "en" ? x.en : x.tc)}
-     <div class="fineprint">${esc(x.date || "")} · ${t("source")} 運輸署特別交通消息</div></div></div>`).join("")
-    : `<p>${t("noService")}</p>`);
+     <div class="fineprint">${esc(x.date || "")} · ${t("source")} ${tri("運輸署特別交通消息", "运输署特别交通消息", "TD Special Traffic News")}</div></div></div>`).join("")
+    : trafficState.ok ? `<p>${tri("暫無重大事故報告", "暂无重大事故报告", "No major incidents reported")}</p>` : ""),
+    body => { const b = body.querySelector("#traffic-retry"); if (b) b.onclick = async () => { b.disabled = true; await loadStatus(); $("#status-strip").click(); }; });
 };
 async function renderMorning(active) {
   if (!Array.isArray(active)) active = trafficNews.filter(x => x.status === "2" || x.status === "1");
@@ -854,7 +959,7 @@ async function renderMorning(active) {
   el.innerHTML = `<div class="card-head"><strong>🌅 ${t("morning")}</strong><span class="spacer"></span>
     <button class="mini-btn" id="morning-off">${t("close")}</button></div>
     <div>🌦 ${t("weatherWarn")}：${esc(warn)}</div>
-    <div>🚧 ${t("incidents")}：${active ? active.length : 0}</div>
+    <div>🚧 ${t("incidents")}：${trafficState.ok === false ? tri("取唔到", "取不到", "unavailable") : (active ? active.length : 0)}</div>
     <div id="morning-fav" class="fineprint"></div>`;
   $("#morning-off").onclick = () => { S.morning = false; store.set("morning", false); el.hidden = true; };
   const favRoute = S.favs.find(f => f.type === "route");
@@ -1040,7 +1145,8 @@ async function openStopSheet(stop, card) {
       <button id="ss-read" class="adv-only">🔊 ${S.lang === "en" ? "Read aloud" : "朗讀"}</button>
       <button id="ss-report" class="adv-only">${t("reportErr")}</button>
     </div>
-    <p class="fineprint" id="ss-meta"></p>`, body => {
+    <p class="fineprint" id="ss-meta"></p>
+    <div class="fineprint" id="ss-facilities">${stationFacilitiesHtml(stops)}</div>`, body => {
     let timer = null, lastList = [];
     const load = async () => {
       const parts = await Promise.all(stops.map(s => stopEtas(s)));
@@ -1048,9 +1154,10 @@ async function openStopSheet(stop, card) {
       lastList = list;
       const groups = groupEtas(list, 3);
       const at = Math.max(...parts.map(p => p.at));
-      body.querySelector("#stop-eta").innerHTML =
-        compactEtaHtml(groups, groups.length, true) ||
-        `<p>${parts.some(p => p.error) ? t("fetchFail") : t("noService")}</p>`;
+      const etaBox = body.querySelector("#stop-eta");
+      etaBox.innerHTML = etaStaleHtml(parts) + (compactEtaHtml(groups, groups.length, true) ||
+        `<p>${parts.some(p => p.error) ? t("fetchFail") : t("noService")}</p>`);
+      etaBox.classList.toggle("stale", !!etaStaleInfo(parts));
       body.querySelector("#ss-meta").textContent =
         `${t("updated")} ${L.clockOf(new Date(at).toISOString())} · ${t("source")} DATA.GOV.HK`;
       // 尾班守護：收藏站最後一班在 30 分鐘內提示（按即時 ETA，標明）
@@ -1073,6 +1180,16 @@ async function openStopSheet(stop, card) {
     body.querySelector("#ss-report").onclick = () => reportError(nameOf(stop));
     return () => clearInterval(timer);
   });
+}
+function stationFacilitiesHtml(stops) {
+  const mtr = stops.find(x => x.mode === "mtr");
+  if (!mtr) return "";
+  const st = S.data.rail.stations[mtr.id];
+  const n = st ? S.data.rail.barrierFree[st.id] : null;
+  return `♿ ${tri("無障礙設施", "无障碍设施", "Barrier-free facilities")}` +
+    (n ? tri(`：官方 CSV 列 ${n} 項（資料日期較舊，唔係即時狀態）`, `：官方 CSV 列 ${n} 项（资料日期较旧，不是即时状态）`, `: ${n} listed in official CSV (dated file, not live status)`) : "") +
+    ` · <a href="https://www.mtr.com.hk/ch/customer/services/station.html" target="_blank" rel="noopener">${tri("出口／設施官方頁", "出口／设施官方页", "Official exits & facilities")}</a>` +
+    tri("（出口資料官方開放數據未有，唔估）", "（出口资料官方开放数据未有，不估）", " (no open exit data — not estimated)");
 }
 function speak(text) {
   if (!("speechSynthesis" in window)) { toast(S.lang === "en" ? "Speech not supported" : "唔支援朗讀"); return; }
@@ -1185,9 +1302,10 @@ function openRouteSheet(op, route, dir = "O", serviceType = 1, focusStopId = nul
     </div>
     <p class="fineprint">
       ${info.fare ? `${t("fullFare")} $${esc(info.fare)}（${t("source")} ${op === "MTRBUS" ? "港鐵" : "運輸署"}）· ` : ""}
-      ${hw ? `${t("firstLast")} ${esc(hw.first)}–${esc(hw.last)}${hw.headway ? ` · ${t("headway")} ${hw.headway} ${t("minutes")}` : ""}` : ""}
+      ${hw ? `${t("firstLast")} ${esc(hw.first)}–${esc(hw.last)}${hw.headway ? ` · ${t("headway")} ${hw.headway} ${t("minutes")}` : ""}` :
+        tri("首尾班／完整時間表官方開放數據未齊，以即時到站為準", "首尾班／完整时间表官方开放数据未齐，以即时到站为准", "Full timetable not in open data — use live ETA")}
     </p>
-    <div id="rs-eta" class="card" style="margin:6px 0"><p class="fineprint">${S.lang === "en" ? "Tap a stop for live ETA" : "撳車站睇即時到站"}</p></div>
+    <div id="rs-eta" class="card" style="margin:6px 0"><p class="fineprint">${tri("撳車站睇即時到站", "按车站看即时到站", "Tap a stop for live ETA")}</p></div>
     <div class="timeline" id="rs-timeline">
       ${info.stops.map((s, i) => `<button class="tl-stop" data-stop="${i}"><span class="tl-dot"></span>
         <span>${esc(S.lang === "en" ? s.en : s.tc)}${S.pos && s.lat ? ` <small class="dist">${L.fmtDist(L.haversine(S.pos, s))}</small>` : ""}</span></button>`).join("")}
@@ -1813,6 +1931,28 @@ const HANDOFF = [
   ]},
 ];
 function handoffHtml(contextLabel) {
+  el.querySelector("#me-export").onclick = () => {
+    const data = { app: "TransitPulseHK", v: 1, favs: S.favs, places: S.places,
+      settings: { lang: S.lang, mode: S.mode, font: S.font, theme: S.theme, radius: S.radius, pref: S.pref } };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = "transitpulse-saves.json"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const importFile = el.querySelector("#me-import-file");
+  el.querySelector("#me-import").onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    try {
+      const data = JSON.parse(await importFile.files[0].text());
+      if (data.app !== "TransitPulseHK") throw new Error("bad file");
+      if (Array.isArray(data.favs)) { S.favs = data.favs; store.set("favs", S.favs); }
+      if (Array.isArray(data.places)) { S.places = data.places; store.set("places", S.places); }
+      const st = data.settings || {};
+      for (const k of ["lang", "mode", "font", "theme", "radius", "pref"])
+        if (st[k] !== undefined) { S[k] = st[k]; store.set(k, st[k]); }
+      applyPrefs(); renderAll(); renderMe();
+      toast(tri("已匯入收藏同設定", "已汇入收藏和设置", "Saves and settings imported"));
+    } catch { toast(tri("匯入失敗：檔案唔啱", "汇入失败：档案不对", "Import failed: wrong file")); }
+  };
   const hidden = store.get("handoffHidden", []);
   return `<div class="card"><div class="card-head"><strong>↗ 出行交接</strong>
     <span class="fineprint">${esc(contextLabel || "")}</span></div>
@@ -2078,7 +2218,7 @@ function startTrip(p, from, to) {
       (nextRide ? `<br>${esc(nextRide.seq.label)} ${t("towards")} ${esc(nextRide.to.tc)}` : "") +
       `<br><small>PWA 冇原生鎖屏實況活動，呢張係 App 內持續提示卡。</small>`,
       [{ label: "😖 我趕唔切／搭錯車，重算", fn: async () => {
-          await requestLocation();
+          await maybeAutoLocate();
           if (S.pos) { setPlanPoint("from", { label: "目前定位", ...S.pos, isPos: true }); }
           setPlanPoint("to", to); switchView("plan"); runPlan();
         } },
@@ -2227,10 +2367,12 @@ async function renderNearbyTiles(el, modes, maxDist = 2000, maxTiles = 9) {
     const groups = groupEtas(list, 3).slice(0, 3);
     const node = el.querySelector(`[data-tile="${i}"] [data-tile-eta]`);
     if (!node) return;
-    node.innerHTML = groups.length ? groups.map(g => {
+    node.classList.toggle("stale", !!etaStaleInfo(parts));
+    node.innerHTML = (etaStaleInfo(parts) ? `<span class="dist">⚠ ${t("lastResult")} ${L.clockOf(new Date(etaStaleInfo(parts).at).toISOString())}</span>` : "") +
+      (groups.length ? groups.map(g => {
       const e = g[0], m = L.displayMins(e);
       return `<span class="tile-route"><b>${esc(e.route)}</b> ${esc(S.lang === "en" ? e.destEn : e.destTc)} <strong class="${m <= 3 ? "soon-min" : ""}">${esc(L.fmtEta(m, S.lang))}</strong></span>`;
-    }).join("") : (parts.every(x => x.error) ? t("fetchFail") : t("noService"));
+    }).join("") : (parts.every(x => x.error) ? t("fetchFail") : t("noService")));
   }));
 }
 
@@ -2275,13 +2417,14 @@ async function renderBusNearest() {
   });
   if (!S.pos) { el.innerHTML = locCtaHtml("bus-nearest"); bindLocCta(el); return; }
   if (busNearestCache && Date.now() - busNearestCache.at < 45000) {
-    renderBusNearestRows(el, busNearestCache.sorted); return;
+    renderBusNearestRows(el, busNearestCache.sorted, busNearestCache.parts); return;
   }
   el.innerHTML = `<p class="fineprint">${t("statusLoading")}</p>`;
   const stops = nearbyStops(S.pos, 200).filter(s => ["kmb","ctb","mtrbus"].includes(s.mode) && s.dist <= 800).slice(0, 14);
-  const all = [];
+  const all = [], bnParts = [];
   for (let b = 0; b < stops.length; b += 5) {
     const parts = await Promise.all(stops.slice(b, b + 5).map(async s => ({ s, r: await stopEtas(s) })));
+    bnParts.push(...parts.map(x => x.r));
     for (const { s, r } of parts) for (const e of r.list.slice(0, 8))
       all.push({ ...e, stop: s, dist: s.dist, mins: L.displayMins(e) });
   }
@@ -2291,10 +2434,10 @@ async function renderBusNearest() {
     .filter(e => { const k = e.route + "|" + e.dir + "|" + e.stop.key + "|" + e.mins; if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, 18);
   if (!sorted.length) { el.innerHTML = `<p>${t("noService")}（附近 800 米）</p>`; return; }
-  busNearestCache = { at: Date.now(), sorted };
-  renderBusNearestRows(el, sorted);
+  busNearestCache = { at: Date.now(), sorted, parts: bnParts };
+  renderBusNearestRows(el, sorted, bnParts);
 }
-function renderBusNearestRows(el, sortedIn) {
+function renderBusNearestRows(el, sortedIn, parts) {
   const sorted = sortedIn.map(e => ({ ...e, mins: L.displayMins(e) })).filter(e => e.mins !== null)
     .sort((a, b) => a.mins - b.mins);
   const row = (e, i) => {
@@ -2306,9 +2449,9 @@ function renderBusNearestRows(el, sortedIn) {
         <small class="dist">${esc(nameOf(e.stop))} · ${Math.round(e.dist)} 米 · 行約 ${Math.max(1, Math.round(walk))} 分鐘 · ${esc(e.op)}</small></span>
       <span class="bn-mins"><strong class="${e.mins <= 3 ? "soon-min" : ""}" data-eta-epoch="${e.eta ? new Date(e.eta).getTime() : ""}" data-mins-at-fetch="${e.minsAtFetch ?? ""}" data-fetched-at="${e.fetchedAt ?? ""}">${esc(L.fmtEta(e.mins, S.lang))}</strong>${catchLabel(e.mins, walk)}</span></button>`;
   };
-  el.innerHTML = busNearestView === "grid"
+  el.innerHTML = etaStaleHtml(parts || []) + (busNearestView === "grid"
     ? `<div class="tile-grid">${sorted.map(row).join("")}</div>`
-    : sorted.map(row).join("");
+    : sorted.map(row).join(""));
   el.querySelectorAll("[data-bn]").forEach(b => b.onclick = () => openStopSheet(sorted[+b.dataset.bn].stop));
 }
 
@@ -2413,12 +2556,19 @@ function renderMe() {
       <p class="fineprint">Key 只存呢部裝置，絕不上傳後端，匯出唔包 Key，費用自付。先揀免費唔綁卡供應商。</p>
       <div id="ai-slots"></div>
       <button class="mini-btn" id="ai-add">＋ 加 Key</button></div>
+    <div class="card"><h3>⇅ ${tri("收藏同步（匯出／匯入）", "收藏同步（汇出／汇入）", "Sync saves (export / import)")}</h3>
+      <p class="fineprint">${tri("匯出收藏、常用地點同設定做檔案，喺另一部裝置匯入；唔包 AI Key，唔上傳雲端。", "汇出收藏、常用地点和设置做档案，在另一部装置汇入；不包 AI Key，不上传云端。", "Export saves, places and settings to a file and import on another device. No AI keys, no cloud upload.")}</p>
+      <div class="chips"><button id="me-export">${tri("匯出", "汇出", "Export")}</button>
+      <button id="me-import">${tri("匯入", "汇入", "Import")}</button>
+      <input type="file" id="me-import-file" accept="application/json" hidden></div></div>
     <div class="card"><h3>💚 ${t("dataHealth")}</h3>${healthRows}</div>
     <div class="card"><h3>↗ 出行交接設定</h3><div id="handoff-settings"></div></div>
     <div class="card"><h3>ℹ ${t("dataSources")}</h3><div id="me-sources" class="fineprint"></div>
       <h3>${t("about")}</h3><p class="fineprint">
       《港行到站 TransitPulse HK》工作名，商標未查冊。冇廣告、免登入、MIT 開源。
-      定位只在裝置即時用；收藏／設定／Key 只存裝置。
+      ${tri("私隱分層：定位只喺裝置即時計算，唔儲存唔上傳；地址搜尋只傳你打嘅文字去地政總署 ALS；AI 只傳文字同方案摘要，唔傳座標；收藏／設定／Key 只存裝置；交接平台唔自動傳定位。",
+        "隐私分层：定位只在装置即时计算，不储存不上传；地址搜寻只传你打的文字去地政总署 ALS；AI 只传文字和方案摘要，不传坐标；收藏／设置／Key 只存装置；交接平台不自动传定位。",
+        "Privacy in layers: location is calculated on-device only, never stored or uploaded; address search sends only typed text to Lands Dept ALS; AI gets text + plan summary, never coordinates; saves/settings/keys stay on-device; handoffs never send location automatically.")}
       限制：iOS 真背景推送要加入主畫面＋後端伺服器，靜態版做唔到，只做本機通知；
       車廂載客量、MTR 分、車票等開放數據冇，連官方 App；
       步行／車程／等候屬估算，以即時數據同現場為準。</p>
@@ -2557,8 +2707,9 @@ function switchView(view) {
   window.scrollTo({ top: 0 });
 }
 function renderAll() {
-  renderPlaces(); renderFavList(); renderMorning();
-  if (S.nearby.length) { renderHero(); renderNearby(); }
+  renderPlaces(); renderFavList(); renderMorning(); renderBigBtns();
+  renderHero(); renderNearby();
+  if (trafficState.ok !== null) loadStatus();
   if (S.view === "mtr") renderMtrTab();
   if (S.view === "me") renderMe();
 }
@@ -2681,16 +2832,16 @@ function homePlace(){return (S.places||[]).find(p=>/屋企|home/i.test(p.name))|
 function renderBigBtns(){
   const el=$("#home-bigbtns"); if(!el)return;
   const hp=homePlace();
-  el.innerHTML=`<button class="bigbtn" id="bb-home">🏠 ${hp?"返屋企":"設定屋企"}</button><button class="bigbtn" id="bb-fav">⭐ 常用</button><button class="bigbtn" id="bb-speak">🔊 讀出到站</button>`;
+  el.innerHTML=`<button class="bigbtn" id="bb-home">🏠 ${hp?tri("返屋企","回家","Go home"):tri("設定屋企","设定家里","Set home")}</button><button class="bigbtn" id="bb-fav">⭐ ${t("frequent")}</button><button class="bigbtn" id="bb-speak">🔊 ${tri("讀出到站","读出到站","Read aloud")}</button>`;
   $("#bb-home").onclick=()=>{
     const p=homePlace();
     if(p){setPlanPoint("to",{label:p.name,lat:p.lat,lon:p.lon}); if(S.pos)setPlanPoint("from",{label:"目前定位",...S.pos,isPos:true},false); switchView("plan"); runPlan();}
-    else{switchView("me"); toast("喺收藏加一個叫「屋企」嘅地點，之後一撳返屋企");}
+    else{switchView("me"); toast(tri("喺收藏加一個叫「屋企」嘅地點，之後一撳返屋企","在收藏加一个叫「家里」的地点，之后一按回家","Save a place called Home, then one tap to go home"));}
   };
   $("#bb-fav").onclick=()=>switchView("me");
   $("#bb-speak").onclick=()=>{
     const rows=[...document.querySelectorAll("#glance-list .glance-dep")].slice(0,5).map(r=>r.textContent.replace(/\s+/g," ").trim());
-    speak(rows.length?("附近到站："+rows.join("。")):"暫時未有附近到站資料，請先定位");
+    speak(rows.length?(tri("附近到站：","附近到站：","Nearby departures: ")+rows.join("。")):tri("暫時未有附近到站資料，請先定位","暂时未有附近到站资料，请先定位","No nearby departures yet — allow location first"));
   };
 }
 async function init() {
@@ -2722,10 +2873,14 @@ async function init() {
   $("#seg-fav").onclick = () => { $("#seg-fav").setAttribute("aria-selected", "true");
     $("#seg-nearby").setAttribute("aria-selected", "false");
     $("#nearby-list").hidden = true; $("#fav-list").hidden = false; renderFavList(); };
-  $$("#radius-chips button").forEach(b => b.onclick = () => {
+  $$("[data-nsort]").forEach(b => b.onclick = () => { S.nearbySort = b.dataset.nsort; renderNearby(); });
+  $$("#radius-chips button").forEach(b => {
+    b.setAttribute("aria-pressed", +b.dataset.radius === (S.radius || 500));
+    b.onclick = () => {
     S.radius = +b.dataset.radius; store.set("radius", S.radius);
     $$("#radius-chips button").forEach(x => x.setAttribute("aria-pressed", x === b));
     renderNearby();
+    };
   });
   $$("[data-tool]").forEach(b => b.onclick = () => {
     const tool = b.dataset.tool;
@@ -2741,13 +2896,13 @@ async function init() {
   $("#map-toggle").onclick = () => {
     const card = document.querySelector(".map-card");
     card.classList.toggle("collapsed");
-    $("#map-toggle").textContent = card.classList.contains("collapsed") ? "顯示" : "收起";
+    $("#map-toggle").textContent = card.classList.contains("collapsed") ? t("showMap") : t("collapse");
     if (!card.classList.contains("collapsed") && homeMap) homeMap.render();
   };
   $("#map-full").onclick = () => {
     const card = document.querySelector(".map-card");
     card.classList.toggle("fullscreen");
-    $("#map-full").textContent = card.classList.contains("fullscreen") ? "退出全屏" : t("fullscreen");
+    $("#map-full").textContent = card.classList.contains("fullscreen") ? tri("退出全屏","退出全屏","Exit fullscreen") : t("fullscreen");
     if (homeMap) setTimeout(() => homeMap.render(), 60);
   };
   const searchInput = $("#global-search");
@@ -2790,6 +2945,14 @@ async function init() {
     }
   });
   setupVoice();
+  const syncOnline = () => { const b = $("#offline-banner"); if (b) b.hidden = navigator.onLine; };
+  window.addEventListener("online", syncOnline);
+  window.addEventListener("offline", syncOnline);
+  syncOnline();
+  $$("[data-airport]").forEach(b => b.onclick = () => {
+    if (b.dataset.airport === "ael") openRouteSheet("MTR", "AEL", "UP", 1);
+    else { switchView("bus"); $("#bus-search").value = b.dataset.airport; renderBusSearch(b.dataset.airport); }
+  });
   try {
     await loadAll();
   } catch (e) {

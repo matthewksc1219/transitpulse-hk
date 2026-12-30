@@ -312,3 +312,74 @@ main{scroll-margin-top:76px}
 .bn-grid .bn-tile{border:1px solid var(--border,#e5d9c8);border-radius:12px;padding:10px;gap:2px;text-decoration:none;color:inherit;background:var(--card,#fff)}
 .bn-grid .bn-tile span{font-size:.85em;opacity:.85;overflow-wrap:anywhere}
 #nearby-life summary{cursor:pointer;padding:6px 0}
+
+/* ===== 晨光設計版面升級：暖金光、圓潤卡片、淺景深、深色保留暖金 ===== */
+:root{--radius:20px;--shadow:0 8px 28px rgba(180,83,9,.16),0 2px 6px rgba(180,83,9,.08)}
+html[data-theme="dark"]{--bg:#16110b;--surface:#211a12;--surface2:#2b2114;--text:#f7eedd;--muted:#c9b494;--border:#4a3a22;--shadow:0 8px 28px rgba(0,0,0,.55),0 2px 6px rgba(245,158,11,.08)}
+.card,.stop-card,.tile{border-radius:var(--radius)}
+/* 頂部：天氣+事故一行緊湊，事故文字可換行睇全文 */
+.status-strip{border-radius:16px;padding:7px 14px;align-items:flex-start}
+#status-text{white-space:normal;overflow:visible;text-overflow:clip;flex:1;min-width:0;line-height:1.35}
+.status-strip .dot{margin-top:5px}
+#glance-note{white-space:normal;overflow:visible;text-overflow:clip}
+/* 鄰近一眼睇晒做主角：晨光暖金漸層大卡＋吉祥物 */
+.nearby-glance{background:linear-gradient(160deg,var(--surface) 55%,var(--surface2));border:1.5px solid var(--border)}
+.glance-hero{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:6px 0 10px;
+  padding:14px 16px;border-radius:22px;color:#2b1c07;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#ffe9bd 0%,#ffd27a 55%,#f5a623 130%);
+  box-shadow:0 10px 30px rgba(217,119,6,.35),inset 0 1px 0 rgba(255,255,255,.65)}
+.glance-hero::before{content:"";position:absolute;right:-30px;top:-46px;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.75),rgba(255,255,255,0) 68%);pointer-events:none}
+.glance-hero::after{content:"";width:46px;height:46px;flex:none;border-radius:14px;align-self:flex-start;
+  background:url("icons/icon-192.png") center/cover no-repeat;box-shadow:0 4px 12px rgba(120,60,0,.35)}
+html[data-theme="dark"] .glance-hero{background:linear-gradient(135deg,#4a3312 0%,#7a5210 55%,#b45309 130%);color:#fff3da;
+  box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,220,150,.35)}
+.gh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;position:relative;z-index:1}
+.gh-stop{font-size:1.35rem;font-weight:900;line-height:1.2}
+.gh-sub{font-size:.88rem;opacity:.82;font-weight:600}
+.gh-route{font-size:1.05rem}.gh-route strong{font-size:1.3rem;font-weight:900}
+.gh-mins{display:flex;flex-direction:column;align-items:flex-end;gap:4px;position:relative;z-index:1}
+.gh-mins strong{font-size:2rem;font-weight:900;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-mode="simple"] .gh-mins strong{font-size:2.3rem}
+.glance-hero .catch{background:rgba(255,255,255,.55)}
+html[data-theme="dark"] .glance-hero .catch{background:rgba(0,0,0,.35)}
+/* 三掣融入一行、唔佔兩行；深淺色對比修正（舊版 --card 未定義跌返白底） */
+.bigbtns{gap:8px;margin:8px 0}
+.bigbtn{min-height:48px;font-size:1rem;border-radius:16px;border:1.5px solid var(--border);
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);white-space:nowrap;padding:6px 4px}
+.bn-grid .bn-tile{background:var(--surface);color:var(--text);border-color:var(--border);border-radius:16px}
+/* 附近/常用切換同排序合併一行 */
+.home-controls{display:flex;align-items:center;gap:8px;margin:10px 0 4px}
+.home-controls .segment{flex:1;margin:0}
+.home-controls .sort-chips{margin:0;flex:none;flex-wrap:nowrap}
+.home-controls .sort-chips button{padding:6px 10px;min-height:42px;font-size:.92rem;white-space:nowrap}
+@media(max-width:430px){.home-controls .sort-chips button{padding:6px 7px;font-size:.86rem}}
+/* 卡片層級：分鐘最大、路線次之、站名步行細 */
+.compact-mins strong.first{font-size:1.45rem}
+.bn-mins strong{font-size:1.5rem}
+.route-no{font-size:1.3rem;font-weight:900}
+.stop-head strong{font-size:1.05rem}
+.stop-head .dist{font-size:.85rem}
+.stale{opacity:.55}
+.stale-note{color:var(--warn);font-weight:700;opacity:1}
+.tile-eta.stale,.card-eta.stale{opacity:.6}
+
+/* 主角卡排版修正＋離線橫額 hidden＋全站五分頁晨光統一 */
+#offline-banner[hidden]{display:none!important}
+.glance-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.glance-hero::after{position:absolute;right:12px;top:12px;width:38px;height:38px}
+.gh-stop{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:46px}
+.gh-route{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gh-mins strong{font-size:1.75rem}
+html[data-mode="simple"] .gh-mins strong{font-size:1.95rem}
+.view>h2{display:flex;align-items:center;gap:10px}
+.view>h2::before{content:"";width:6px;height:1.15em;border-radius:99px;background:linear-gradient(180deg,#fbbf24,#d97706)}
+.view h3{letter-spacing:.01em}
+.tile,.stop-card,.card{transition:transform .12s ease,box-shadow .12s ease}
+.tile:active,.stop-card:active{transform:scale(.99)}
+.plan-form{background:linear-gradient(165deg,var(--surface) 60%,var(--surface2));border:1.5px solid var(--border)}
+.plan-form input,.plan-form select{background:var(--surface)!important;color:var(--text);border:1.5px solid var(--border);border-radius:12px}
+#view-me .card h3{margin-top:2px}
+#bottomnav{background:color-mix(in srgb,var(--surface) 92%,#f59e0b 8%);box-shadow:0 -4px 18px rgba(180,83,9,.14)}
+.searchbar{border-color:var(--border)}
+html[data-theme="dark"] .searchbar,html[data-theme="dark"] .status-strip{background:var(--surface)}

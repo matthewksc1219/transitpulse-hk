@@ -42,6 +42,7 @@
     </div>
     <div id="search-results" class="card" hidden></div>
 
+    <div id="offline-banner" class="status-strip" role="status" hidden>📴 離線中：顯示上次結果並標時間，恢復網絡自動更新</div>
     <button id="status-strip" class="status-strip" aria-haspopup="dialog">
       <span id="status-dot" class="dot ok" aria-hidden="true"></span>
       <span id="status-text" data-i18n="statusLoading">車務狀況載入中…</span>
@@ -51,12 +52,13 @@
 
 
     <div class="card nearby-glance" aria-label="鄰近一眼睇晒">
-      <div class="card-head"><strong>👀 鄰近一眼睇晒</strong><span class="spacer"></span>
+      <div class="card-head"><strong data-i18n="glance">👀 鄰近一眼睇晒</strong><span class="spacer"></span>
         <span class="chips" id="radius-chips" role="group" aria-label="搜尋半徑">
           <button data-radius="300" aria-pressed="false">300米</button>
           <button data-radius="500" aria-pressed="true">500米</button>
           <button data-radius="1000" aria-pressed="false">1公里</button>
         </span></div>
+      <div id="glance-hero"></div>
       <p class="fineprint" id="glance-note">步行距離為直線距離，步行分鐘以路網係數估算。</p>
       <div id="nearby-strip" class="nearby-strip" role="listbox" aria-label="鄰近車站"></div>
       <div id="glance-list" aria-live="polite"></div>
@@ -65,14 +67,20 @@
 
 
     <div id="home-bigbtns" class="bigbtns"></div>
-    <div class="segment" role="tablist" aria-label="附近或常用">
-      <button role="tab" id="seg-nearby" aria-selected="true" data-i18n="nearby">附近</button>
-      <button role="tab" id="seg-fav" aria-selected="false" data-i18n="frequent">常用</button>
+    <div class="home-controls">
+      <div class="segment" role="tablist" aria-label="附近或常用">
+        <button role="tab" id="seg-nearby" aria-selected="true" data-i18n="nearby">附近</button>
+        <button role="tab" id="seg-fav" aria-selected="false" data-i18n="frequent">常用</button>
+      </div>
+      <div class="chips sort-chips" role="group" aria-label="排序">
+        <button data-nsort="earliest" aria-pressed="true">⚡ <span data-i18n="earliest">最早到達</span></button>
+        <button data-nsort="dist" aria-pressed="false">📍 <span data-i18n="byDist">最近距離</span></button>
+      </div>
     </div>
     <div id="nearby-list" aria-live="polite"></div>
     <div id="fav-list" hidden></div>
     <details class="card" id="nearby-life">
-      <summary><b>附近生活</b> <span class="muted small">停車場・充電・空氣・口岸・小巴・尾班（摺疊，唔佔首屏）</span></summary>
+      <summary><b data-i18n="nearbyLife">附近生活</b> <span class="muted small">停車場・充電・空氣・口岸・小巴・尾班（摺疊，唔佔首屏）</span></summary>
       <div id="nearby-life-body">
         <h3>🌫 空氣質素 AQHI</h3><div id="aqhi-line">載入緊…</div>
         <h3>🅿 附近停車場空位</h3><div id="carpark-grid" class="bn-grid">載入緊…</div><div class="muted small" id="carpark-src"></div>
@@ -86,6 +94,13 @@
           <a class="bn-tile" href="https://www.hzmb.gov.hk/tc/" target="_blank" rel="noopener"><b>港珠澳大橋</b><span>官方網站</span></a>
         </div>
         <div class="muted small">口岸即時輪候未有核實開放數據，唔估數字；以入境處官方為準</div>
+        <h3>✈ 機場模式</h3>
+        <div class="bn-grid">
+          <button class="bn-tile" data-airport="ael"><b>機場快綫</b><span>香港／九龍／青衣站即時班次</span></button>
+          <button class="bn-tile" data-airport="A21"><b>機場巴士 A21</b><span>搜尋路線同到站</span></button>
+          <button class="bn-tile" data-airport="E21"><b>機場巴士 E21</b><span>搜尋路線同到站</span></button>
+          <a class="bn-tile" href="https://www.hongkongairport.com/" target="_blank" rel="noopener"><b>香港國際機場</b><span>航班官方資訊</span></a>
+        </div>
         <h3>🌙 首尾班一覽（收藏路線）</h3><div id="lasttrain-line"></div>
       </div>
     </details>
@@ -103,7 +118,7 @@
       <div class="card-head">
         <strong data-i18n="nearbyMap">附近地圖</strong>
         <span class="spacer"></span>
-        <button id="map-toggle" class="mini-btn" aria-expanded="false">顯示</button>
+        <button id="map-toggle" class="mini-btn" aria-expanded="false" data-i18n="showMap">顯示</button>
         <button id="map-full" class="mini-btn" data-i18n="fullscreen">全屏</button>
       </div>
       <div id="home-map" class="map" role="application" aria-label="附近車站地圖"></div>
@@ -116,9 +131,9 @@
   <!-- 港鐵 -->
   <section class="view" id="view-mtr" hidden aria-label="港鐵">
     <h2 data-i18n="mtrTitle">港鐵 · 輕鐵 · 港鐵巴士</h2>
-    <h3>📍 附近車站</h3>
+    <h3 data-i18n="nearbyStops">📍 附近車站</h3>
     <div id="mtr-nearby" class="tile-grid" aria-live="polite"></div>
-    <h3>路線</h3>
+    <h3 data-i18n="routes">路線</h3>
     <div id="mtr-lines" class="tile-grid"></div>
     <h3 data-i18n="lrtTitle">輕鐵</h3>
     <div id="lrt-routes" class="tile-grid small"></div>
@@ -129,14 +144,14 @@
   <!-- 巴士 -->
   <section class="view" id="view-bus" hidden aria-label="巴士">
     <h2 data-i18n="busTitle">九巴 · 龍運 · 城巴</h2>
-    <div class="card-head"><h3 style="margin:0">⚡ 附近最近巴士</h3><span class="spacer"></span>
+    <div class="card-head"><h3 style="margin:0" data-i18n="nearbyBus">⚡ 附近最近巴士</h3><span class="spacer"></span>
       <span class="chips" id="bus-nearest-toggle" role="group" aria-label="顯示方式">
-        <button data-bn-view="list" aria-pressed="true">列表</button>
-        <button data-bn-view="grid" aria-pressed="false">九宮格</button></span></div>
+        <button data-bn-view="list" aria-pressed="true" data-i18n="listView">列表</button>
+        <button data-bn-view="grid" aria-pressed="false" data-i18n="gridView">九宮格</button></span></div>
     <div id="bus-nearest" aria-live="polite"></div>
-    <h3>📍 附近巴士站</h3>
+    <h3 data-i18n="busStops">📍 附近巴士站</h3>
     <div id="bus-nearby" class="tile-grid" aria-live="polite"></div>
-    <h3>搜尋路線</h3>
+    <h3 data-i18n="searchRoute">搜尋路線</h3>
     <div class="searchbar"><span aria-hidden="true">⌕</span>
       <input id="bus-search" type="search" autocomplete="off" data-i18n-ph="busSearchPh" placeholder="輸入路線號碼，例如 968、A21、1">
     </div>
@@ -149,18 +164,18 @@
     <div class="card plan-form">
       <label><span data-i18n="from">起點</span>
         <span class="plan-point-row"><input id="plan-from" type="search" autocomplete="off" data-i18n-ph="fromPh" placeholder="目前定位／車站／地址">
-        <button type="button" class="pos-btn" data-pos-btn="from" aria-pressed="false">📍 目前位置</button></span>
+        <button type="button" class="pos-btn" data-pos-btn="from" aria-pressed="false" data-i18n="posBtn">📍 目前位置</button></span>
       </label>
       <div id="plan-from-sug" class="sug"></div>
       <button id="plan-swap" class="mini-btn" aria-label="交換起訖">⇅ <span data-i18n="swap">交換</span></button>
       <label><span data-i18n="to">終點</span>
         <span class="plan-point-row"><input id="plan-to" type="search" autocomplete="off" data-i18n-ph="toPh" placeholder="車站／地址／地點">
-        <button type="button" class="pos-btn" data-pos-btn="to" aria-pressed="false">📍 目前位置</button></span>
+        <button type="button" class="pos-btn" data-pos-btn="to" aria-pressed="false" data-i18n="posBtn">📍 目前位置</button></span>
       </label>
       <div id="plan-to-sug" class="sug"></div>
-      <details><summary><strong>更多選項</strong></summary>
-      <label>中途點（可選）<span class="plan-point-row"><input id="plan-via" type="search" autocomplete="off" placeholder="例如：先去學校">
-        <button type="button" class="pos-btn" data-pos-btn="via" aria-pressed="false">📍 目前位置</button></span></label>
+      <details><summary><strong data-i18n="moreOptions">更多選項</strong></summary>
+      <label><span data-i18n="planVia">中途點（可選）</span><span class="plan-point-row"><input id="plan-via" type="search" autocomplete="off" data-i18n-ph="viaPh" placeholder="例如：先去學校">
+        <button type="button" class="pos-btn" data-pos-btn="via" aria-pressed="false" data-i18n="posBtn">📍 目前位置</button></span></label>
       <div id="plan-via-sug" class="sug"></div>
       <div class="chips" role="group" aria-label="時間">
         <select id="plan-time-mode" aria-label="時間模式" style="font:inherit;padding:10px;border-radius:999px">
