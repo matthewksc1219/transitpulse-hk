@@ -64,12 +64,32 @@
 
 
 
+    <div id="home-bigbtns" class="bigbtns"></div>
     <div class="segment" role="tablist" aria-label="附近或常用">
       <button role="tab" id="seg-nearby" aria-selected="true" data-i18n="nearby">附近</button>
       <button role="tab" id="seg-fav" aria-selected="false" data-i18n="frequent">常用</button>
     </div>
     <div id="nearby-list" aria-live="polite"></div>
     <div id="fav-list" hidden></div>
+    <details class="card" id="nearby-life">
+      <summary><b>附近生活</b> <span class="muted small">停車場・充電・空氣・口岸・小巴・尾班（摺疊，唔佔首屏）</span></summary>
+      <div id="nearby-life-body">
+        <h3>🌫 空氣質素 AQHI</h3><div id="aqhi-line">載入緊…</div>
+        <h3>🅿 附近停車場空位</h3><div id="carpark-grid" class="bn-grid">載入緊…</div><div class="muted small" id="carpark-src"></div>
+        <h3>⚡ 有充電設施嘅停車場</h3><div id="ev-grid" class="bn-grid"></div>
+        <h3>🚌 專線小巴即時到站</h3>
+        <div class="search-row"><input id="gmb-q" placeholder="小巴路線，例如 44" aria-label="專線小巴路線"><button class="chip" id="gmb-go">搜尋</button></div>
+        <div id="gmb-out" class="muted small">運輸署專線小巴官方 ETA；嶼巴／電車／渡輪未有官方即時 ETA，喺出行交接「其他交通」有官方連結</div>
+        <h3>🌉 口岸</h3>
+        <div class="bn-grid">
+          <a class="bn-tile" href="https://www.immd.gov.hk/hkt/services/immigration_clearance/Control_points.html" target="_blank" rel="noopener"><b>入境事務處・管制站</b><span>羅湖／落馬洲／深圳灣／港珠澳等官方資訊</span></a>
+          <a class="bn-tile" href="https://www.hzmb.gov.hk/tc/" target="_blank" rel="noopener"><b>港珠澳大橋</b><span>官方網站</span></a>
+        </div>
+        <div class="muted small">口岸即時輪候未有核實開放數據，唔估數字；以入境處官方為準</div>
+        <h3>🌙 首尾班一覽（收藏路線）</h3><div id="lasttrain-line"></div>
+      </div>
+    </details>
+
     <p class="fineprint" id="home-updated"></p>
     <div id="hero" class="card hero" aria-live="polite"></div>
     <nav class="tools" aria-label="常用工具">
@@ -128,16 +148,20 @@
     <h2 data-i18n="planTitle">最佳路線</h2>
     <div class="card plan-form">
       <label><span data-i18n="from">起點</span>
-        <input id="plan-from" type="search" autocomplete="off" data-i18n-ph="fromPh" placeholder="目前定位／車站／地址">
+        <span class="plan-point-row"><input id="plan-from" type="search" autocomplete="off" data-i18n-ph="fromPh" placeholder="目前定位／車站／地址">
+        <button type="button" class="pos-btn" data-pos-btn="from" aria-pressed="false">📍 目前位置</button></span>
       </label>
       <div id="plan-from-sug" class="sug"></div>
       <button id="plan-swap" class="mini-btn" aria-label="交換起訖">⇅ <span data-i18n="swap">交換</span></button>
       <label><span data-i18n="to">終點</span>
-        <input id="plan-to" type="search" autocomplete="off" data-i18n-ph="toPh" placeholder="車站／地址／地點">
+        <span class="plan-point-row"><input id="plan-to" type="search" autocomplete="off" data-i18n-ph="toPh" placeholder="車站／地址／地點">
+        <button type="button" class="pos-btn" data-pos-btn="to" aria-pressed="false">📍 目前位置</button></span>
       </label>
       <div id="plan-to-sug" class="sug"></div>
       <details><summary><strong>更多選項</strong></summary>
-      <label>中途點（可選）<input id="plan-via" type="search" autocomplete="off" placeholder="例如：先去學校"></label>
+      <label>中途點（可選）<span class="plan-point-row"><input id="plan-via" type="search" autocomplete="off" placeholder="例如：先去學校">
+        <button type="button" class="pos-btn" data-pos-btn="via" aria-pressed="false">📍 目前位置</button></span></label>
+      <div id="plan-via-sug" class="sug"></div>
       <div class="chips" role="group" aria-label="時間">
         <select id="plan-time-mode" aria-label="時間模式" style="font:inherit;padding:10px;border-radius:999px">
           <option value="now">而家出發</option><option value="depart">幾點出發</option><option value="arrive">幾點前到達</option>

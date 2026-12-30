@@ -276,3 +276,39 @@ html[data-theme="dark"] .weather-hero{background:linear-gradient(135deg,#2a1f0d,
 #radius-chips button{white-space:nowrap}
 .bn-row .eta-dest{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bn-row .eta-dest .dist{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 路線行穩健版面：號碼左、目的地中（橫排換行最多2行）、分鐘落下一行，唔准逐字直排/重疊 */
+.compact-main,.eta-row,.bn-row{display:grid;grid-template-columns:minmax(2.8em,auto) minmax(0,1fr);
+  grid-template-areas:"route dest" "route mins";column-gap:10px;row-gap:1px;align-items:start}
+.compact-main .route-no,.eta-row .route-no,.bn-row .route-no{grid-area:route;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.compact-main .eta-dest,.eta-row .eta-dest,.bn-row .eta-dest{grid-area:dest;min-width:0;white-space:normal;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:break-word}
+.compact-main .compact-mins{grid-area:mins;margin-left:0;text-align:left;white-space:normal}
+.eta-row .eta-times{grid-area:mins;text-align:left;display:flex;gap:8px;align-items:baseline}
+.eta-row .eta-times small{display:inline}
+.bn-row .bn-mins{grid-area:mins;margin-left:0;flex-direction:row;align-items:baseline;gap:8px;text-align:left}
+.bn-tile{display:flex;flex-direction:column}
+.bn-tile .bn-mins{flex-direction:row}
+.eta-dest .dist{display:block;white-space:normal;overflow:visible}
+.card-head{flex-wrap:wrap}
+#radius-chips{flex-wrap:wrap}
+main{scroll-margin-top:76px}
+.view,.card,.stop-card{scroll-margin-top:76px}
+#topbar{box-shadow:0 2px 12px rgba(180,83,9,.12)}
+.plan-point-row{display:flex;gap:8px;align-items:stretch;margin-top:4px}
+.plan-point-row input{flex:1;min-width:0;margin-top:0!important}
+.pos-btn{flex:none;border:1.5px solid var(--accent);color:var(--accent2);background:var(--surface);
+  border-radius:12px;padding:0 12px;font-weight:800;white-space:nowrap;min-height:48px}
+.pos-btn.pos-active{background:var(--accent);color:var(--on-accent)}
+
+.handoff-group{border-top:1px dashed var(--border);padding:8px 0}
+.handoff-group summary{cursor:pointer;font-size:1.05rem;padding:6px 0;min-height:44px}
+.handoff-grid{margin:6px 0}
+.handoff-tile{min-height:84px;gap:4px}
+.handoff-tile strong{font-size:1rem;line-height:1.3}
+
+.bigbtns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}.bigbtn{min-height:52px;font-size:1.05em;font-weight:700;border-radius:14px;border:1px solid var(--border,#ccc);background:var(--card,#fff);color:inherit;cursor:pointer}.bigbtn:active{transform:scale(.98)}
+.bn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.bn-grid .bn-tile{border:1px solid var(--border,#e5d9c8);border-radius:12px;padding:10px;gap:2px;text-decoration:none;color:inherit;background:var(--card,#fff)}
+.bn-grid .bn-tile span{font-size:.85em;opacity:.85;overflow-wrap:anywhere}
+#nearby-life summary{cursor:pointer;padding:6px 0}

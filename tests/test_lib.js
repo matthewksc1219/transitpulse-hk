@@ -14,10 +14,10 @@ t("etaMinutes/fmtEta", () => {
 t("mergeJointEtas dedupe joint", () => {
   const base = Date.now();
   const out = L.mergeJointEtas([
-    { route: "968", dir: "O", op: "KMB", eta: new Date(base + 300000).toISOString() },
-    { route: "968", dir: "O", op: "CTB", eta: new Date(base + 330000).toISOString() },
-    { route: "968", dir: "O", op: "CTB", eta: new Date(base + 900000).toISOString() },
-    { route: "968", dir: "I", op: "KMB", eta: new Date(base + 310000).toISOString() },
+    { route: "968", dir: "O", op: "KMB", destTc: "銅鑼灣(天后)", eta: new Date(base + 300000).toISOString() },
+    { route: "968", dir: "I", op: "CTB", destTc: "銅鑼灣 (天后)", eta: new Date(base + 330000).toISOString() },
+    { route: "968", dir: "I", op: "CTB", destTc: "銅鑼灣(天后)", eta: new Date(base + 900000).toISOString() },
+    { route: "968", dir: "I", op: "KMB", destTc: "元朗(西)", eta: new Date(base + 310000).toISOString() },
   ]);
   assert.strictEqual(out.length, 3);
   assert.deepStrictEqual(out[0].ops.sort(), ["CTB", "KMB"]);
@@ -48,3 +48,44 @@ t("staleLevel", () => {
   assert.strictEqual(L.staleLevel(now - 300000, now), "stale");
 });
 console.log(`\n${n} tests passed`);
+
+// --- ETA 準確度 fixture（2026-12-30 Kenny 洪水橋輕鐵對照 + 官方原始欄位實測）---
+t("LRT parse: Arriving/即將抵達=0, -=null", () => {
+  assert.strictEqual(L.parseLrtMins("Arriving", "即將抵達"), 0);
+  assert.strictEqual(L.parseLrtMins("Departing", ""), 0);
+  assert.strictEqual(L.parseLrtMins("2 mins", "2 分鐘"), 2);
+  assert.strictEqual(L.parseLrtMins("-", "-"), null);
+});
+t("Kenny HSK fixture: display counts down, arriving stays arriving", () => {
+  const t0 = Date.parse("2026-12-30T16:42:45+08:00");
+  // 官方 16:42:45：614屯門碼頭即將抵達、610屯門碼頭3、615元朗11、615屯門碼頭14
+  const mk = m => ({ minsAtFetch: m, fetchedAt: t0, eta: new Date(t0 + m * 60000).toISOString() });
+  assert.strictEqual(L.fmtEta(L.displayMins(mk(0), t0)), "即將抵達");
+  assert.strictEqual(L.displayMins(mk(3), t0), 3);
+  assert.strictEqual(L.displayMins(mk(11), t0), 11);
+  assert.strictEqual(L.displayMins(mk(14), t0), 14);
+  // 隔 70 秒未刷新：要倒數，唔好凍結 +1（舊 bug：即將抵達顯示 2 分鐘）
+  assert.strictEqual(L.displayMins(mk(2), t0 + 130000), 0);
+  assert.strictEqual(L.displayMins(mk(11), t0 + 70000), 10);
+});
+t("MTR bus floor like official text", () => {
+  assert.strictEqual(L.mtrBusMins("700", "744"), 11); // 官方文字 11 分鐘，舊 round=12
+  assert.strictEqual(L.mtrBusMins("655", "700"), 10);
+  assert.strictEqual(L.mtrBusMins("0", "80"), 0); // 即將到站，唔用 departure
+  assert.strictEqual(L.mtrBusMins("108000", "233"), 3); // 總站 sentinel 用 departure，floor
+});
+t("absolute eta floor not round", () => {
+  const now = Date.parse("2026-12-30T16:45:20+08:00");
+  assert.strictEqual(L.etaMinutes("2026-12-30T16:49:07+08:00", now), 3); // 3m47s，舊 round=4
+  assert.strictEqual(L.etaMinutes("2026-12-30T16:45:50+08:00", now), 0);
+});
+t("joint merge by destination not dir (101 opposite O/I)", () => {
+  const base = Date.now();
+  const out = L.mergeJointEtas([
+    { route: "101", dir: "O", op: "KMB", destTc: "堅尼地城", eta: new Date(base + 300000).toISOString() },
+    { route: "101", dir: "I", op: "CTB", destTc: "堅尼地城", eta: new Date(base + 330000).toISOString() },
+    { route: "101", dir: "O", op: "CTB", destTc: "觀塘 (裕民坊)", eta: new Date(base + 310000).toISOString() },
+  ]);
+  assert.strictEqual(out.length, 2);
+  assert.deepStrictEqual(out[0].ops.sort(), ["CTB", "KMB"]);
+});

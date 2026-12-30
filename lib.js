@@ -10,12 +10,41 @@
   // 步行估算：直線距離 × 路網係數 1.3，速度 4.8 km/h（80 米/分鐘）
   function walkMinutes(metres) { return metres * 1.3 / 80; }
   function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + " 米" : (m / 1000).toFixed(1) + " 公里"; }
+  // 絕對時間戳（九巴/城巴 eta）：向下取整，同官方「剩餘分鐘」一致，唔好 round 系統性 +1
   function etaMinutes(iso, now) {
     if (!iso) return null;
     const t = new Date(iso).getTime();
     if (isNaN(t)) return null;
-    return Math.round((t - (now || Date.now())) / 60000);
+    return Math.floor((t - (now || Date.now())) / 60000);
   }
+  // 顯示分鐘：整數分鐘來源（港鐵 ttnt/輕鐵 time/港鐵巴士秒數換算）用抓取時分鐘倒數，
+  // 唔好凍結喺抓取一刻（舊版 e.mins 永遠唔變，隔 1-2 分鐘就系統性多 1 分鐘、
+  // 「即將抵達」變 2 分鐘）。絕對時間戳就即時重算。
+  function displayMins(e, now) {
+    if (!e) return null;
+    const n = now || Date.now();
+    if (e.minsAtFetch !== null && e.minsAtFetch !== undefined && e.fetchedAt)
+      return Math.max(0, e.minsAtFetch - Math.floor((n - e.fetchedAt) / 60000));
+    return etaMinutes(e.eta, n);
+  }
+  // 輕鐵 time_en/time_ch：Arriving/Departing/即將抵達 -> 0；"3 mins" -> 3；"-" -> null（已離站/無資料，唔顯示）
+  function parseLrtMins(timeEn, timeCh) {
+    const en = String(timeEn || ""), ch = String(timeCh || "");
+    if (/arriv|depart/i.test(en) || /即將|即将/.test(ch)) return 0;
+    const m = /(\d+)/.exec(en) || /(\d+)/.exec(ch);
+    return m ? +m[1] : null;
+  }
+  // 港鐵巴士：官方文字係 floor(秒/60)（700秒=11分鐘），舊版 round 會 +1；
+  // arrival 0 秒 = 即將到站/已離開 -> 0，唔好改用 departure；108000 係總站 sentinel，改用 departure
+  function mtrBusMins(arrSec, depSec) {
+    const sec = parseInt(arrSec, 10), dep = parseInt(depSec, 10);
+    if (sec === 0) return 0;
+    if (sec > 0 && sec < 7200) return Math.floor(sec / 60);
+    if (dep === 0) return 0;
+    if (dep > 0 && dep < 7200) return Math.floor(dep / 60);
+    return null;
+  }
+  function normDest(s) { return String(s || "").replace(/[\s()（）\-]/g, "").toUpperCase(); }
   function fmtEta(min, lang) {
     if (min === null || min === undefined) return "—";
     if (min <= 0) return lang === "en" ? "Arriving" : lang === "sc" ? "即将抵达" : "即將抵達";
@@ -30,7 +59,10 @@
     const sorted = [...list].filter(x => x && x.eta).sort((a, b) => new Date(a.eta) - new Date(b.eta));
     const out = [];
     for (const x of sorted) {
-      const dup = out.find(y => y.route === x.route && y.dir === x.dir &&
+      // 聯營綫兩間公司 O/I 定義可以相反（例 101：九巴 O 往堅尼地城、城巴 O 往觀塘），
+      // 去重必須以目的地為準，唔可以用 dir，否則反方向班次會被誤合併/同方向唔合併
+      const dup = out.find(y => y.route === x.route &&
+        normDest(y.destTc || y.destEn) === normDest(x.destTc || x.destEn) &&
         Math.abs(new Date(y.eta) - new Date(x.eta)) <= 60000);
       if (dup) {
         if (!dup.ops.includes(x.op)) dup.ops.push(x.op);
@@ -96,7 +128,7 @@
     const age = ((now || Date.now()) - fetchedAt) / 1000;
     return age <= 75 ? "fresh" : age <= 180 ? "aging" : "stale";
   }
-  const api = { haversine, walkMinutes, fmtDist, etaMinutes, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel };
+  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TPLib = api;
 })(typeof window !== "undefined" ? window : globalThis);
