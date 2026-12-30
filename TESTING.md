@@ -1,0 +1,46 @@
+# 測試報告 TESTING（2026-12-30）
+
+## 五類 ETA 實測（官方 API，CORS 全部 `*`，瀏覽器可直連，唔需後端）
+
+| 類別 | 端點 | 結果 |
+|---|---|---|
+| 港鐵重鐵 10 綫 | `rt.data.gov.hk/v1/transport/mtr/getSchedule.php` | AEL/HOK、TCL/HOK、TML/TIS、TKL/TKO、EAL/ADM、SIL/OCP、TWL/CEN、ISL/CEN、KTL/KOT、DRL/DIS 全部 HTTP 200、status 1、有真班次（含機場快綫、迪士尼綫） |
+| 輕鐵 | `.../mtr/lrt/getSchedule?station_id=430` | 200，天水圍站 3 個月台分組 |
+| 港鐵巴士 | `POST .../mtr/bus/getSchedule` K65 | 200，42 個站，含 busLocation |
+| 九巴／龍運 | `data.etabus.gov.hk/v1/transport/kmb/stop-eta/{id}` | 200，968 真 ETA＋「原定班次」標示 |
+| 城巴 | `rt.data.gov.hk/v1/transport/batch/stop-eta/CTB/001027` | 200，57 項 ETA；batch 目的地只有英文，已用路線目錄補繁中 |
+
+注意：天水圍重鐵站碼係 `TIS` 唔係 `TSW`（TSW 係荃灣）；聯營綫（如 968）城巴目錄冇獨營資料，要兩邊查再合併，已處理。
+
+## 資料索引建置
+
+`python3 scripts/build_data.py`：港鐵 98 站／10 綫、輕鐵 68 站／11 綫、港鐵巴士 27 綫／719 站、九巴 1,604 路線方向／6,763 站、城巴 413 綫／694 方向／2,593 站、運輸署車費 1,087、GTFS 班距 2,568 keys。索引共約 2.7MB。
+
+座標核實：ALS 配對實測會配錯（天水圍站配到 13 公里外、欣澳／迪士尼／大埔墟／茘景／茘枝角無結果），已改用 OpenStreetMap 站座標以 ref 對照，98 重鐵站＋68 輕鐵站全部有座標（天水圍 22.447703, 114.004258 核實正確）。
+
+地圖底圖：地政總署 XYZ 圖磚試路徑全部 404、vector tile 需渲染庫＋條款要求 logo／版權標示；改用 OpenStreetMap 圖磚（200、CORS *）＋正確標示，自寫 slippy map 引擎，唔用 CDN。
+
+AI 供應商 CORS（OPTIONS 預檢，無真 Key）：Agnes 204 `*`、Gemini 200、OpenRouter 204 `*`、Groq 403 無 CORS（標明暫未支援直連）。
+
+叫車／交接官方連結 HEAD 核實 200：閃的、滴滴香港、GoGoX、九巴、城巴、HKeMobility、天星小輪、電車、機管局、高鐵、12306、運輸署。MTR Mobile 深連結、港珠澳穿梭巴士、Uber Taxi 未核實，冇加入。
+
+## 自動化測試
+
+- 單元測試 `node tests/test_lib.js`：9 項全過（距離、步行、ETA 格式化、聯營合併、鄰近合併、幾時出門、Dijkstra、過時分級）。
+- Playwright `tests/e2e.py`（Chromium headless，模擬定位天水圍站公開座標 22.4477, 114.0043）：主頁最近站＝天水圍站、鄰近橫排＋大字列表＋趕得切判斷、真 ETA 顯示、搜尋 968、規劃天水圍→中環（約 55–57 分鐘、轉車 1 次、車費明細）、天水圍→機場（約 67 分鐘＋機場交接卡）、拒絕定位狀態、港鐵／巴士／我的分頁、手機 390／平板 820／桌面 1280 截圖（`screenshots/` 9 張）。Console error 0。
+- 測試環境 Chromium 無法直連外網，e2e 經 Python 轉發真實官方 API（只限測試 harness，產品本身瀏覽器直連，CORS 已逐端點實測）；因此冷啟動／規劃牆鐘時間（約 35s／22s）係轉發串行化假象，唔代表真機速度。規劃引擎本身計時 0.4–1.9s（畫面顯示）。
+- 私隱／密鑰掃描：程式碼無真 Key、無密碼；定位／收藏／Key 只存裝置。
+
+## 首屏密度
+
+手機首屏：頂欄＋搜尋＋車務條＋晨早一覽（可關）＋最近站 hero；鄰近一眼睇晒喺 hero 之下。截圖查無遮擋／溢出（修復：晨早一覽 undefined、primary 掣文字對比、ETA 目的地截斷、即將到站 popup 只在用戶開通知先彈）。
+
+## 未驗（誠實清單）
+
+- 真 iPhone／iPad GPS、加入主畫面、通知真機送達、鎖屏行為、語音辨識真機。
+- 商標／域名／社交查冊。
+- 馬場站（RAC）ETA 以站碼試，賽馬日以外可能無班次；站 ID 71 未經官方核實。
+- 東涌綫往香港／九龍／青衣車費官方 CSV 缺，顯示未提供。
+- 無障礙設施資料 2023 年舊檔，唔作即時升降機狀態。
+- AI 供應商免費政策／模型名以官方為準，未用真 Key 實測生成質素。
+- 未公開部署、未開公開倉庫（等 Kenny 批）。

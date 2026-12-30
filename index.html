@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>港行到站 TransitPulse HK</title>
+<meta name="description" content="港鐵重鐵、輕鐵、港鐵巴士、九巴、城巴到站時間一站睇晒，自動定位最近車站，最佳路線規劃。冇廣告、免登入、開源。">
+<meta name="theme-color" content="#f59e0b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">跳去主要內容</a>
+<header id="topbar">
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="" width="38" height="38">
+    <div><strong data-i18n="appName">港行到站</strong><small>TransitPulse HK</small></div>
+  </div>
+  <div class="top-actions">
+    <button id="btn-ai" class="icon-btn" aria-label="AI 問路">✦</button>
+    <button id="btn-lang" class="icon-btn wide" aria-label="語言 Language">繁</button>
+    <button id="btn-mode" class="icon-btn wide" aria-label="模式">一般</button>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- 主頁 -->
+  <section class="view" id="view-home" aria-label="主頁">
+    <div class="searchbar" role="search">
+      <span aria-hidden="true">⌕</span>
+      <input id="global-search" type="search" autocomplete="off" data-i18n-ph="searchPh" placeholder="想去邊度？路線／車站／地址">
+      <button id="btn-voice" class="mini-btn" aria-label="語音搜尋" hidden>🎙</button>
+    </div>
+    <div id="search-results" class="card" hidden></div>
+
+    <button id="status-strip" class="status-strip" aria-haspopup="dialog">
+      <span id="status-dot" class="dot ok" aria-hidden="true"></span>
+      <span id="status-text" data-i18n="statusLoading">車務狀況載入中…</span>
+      <span aria-hidden="true">›</span>
+    </button>
+
+    <div id="morning-card" class="card morning" hidden></div>
+
+    <div id="hero" class="card hero" aria-live="polite"></div>
+
+    <div class="card nearby-glance" aria-label="鄰近一眼睇晒">
+      <div class="card-head"><strong>👀 鄰近一眼睇晒</strong><span class="spacer"></span>
+        <span class="chips" id="radius-chips" role="group" aria-label="搜尋半徑">
+          <button data-radius="300" aria-pressed="false">300米</button>
+          <button data-radius="500" aria-pressed="true">500米</button>
+          <button data-radius="1000" aria-pressed="false">1公里</button>
+        </span></div>
+      <p class="fineprint" id="glance-note">步行距離為直線距離，步行分鐘以路網係數估算。</p>
+      <div id="nearby-strip" class="nearby-strip" role="listbox" aria-label="鄰近車站"></div>
+      <div id="glance-list" aria-live="polite"></div>
+    </div>
+
+    <nav class="tools" aria-label="常用工具">
+      <button data-tool="train"><span class="tool-ic t-train" aria-hidden="true">🚇</span><span data-i18n="nextTrain">下班車</span></button>
+      <button data-tool="bus"><span class="tool-ic t-bus" aria-hidden="true">🚌</span><span data-i18n="nextBus">下班巴士</span></button>
+      <button data-tool="plan"><span class="tool-ic t-plan" aria-hidden="true">🧭</span><span data-i18n="plan">最佳路線</span></button>
+      <button data-tool="fav"><span class="tool-ic t-fav" aria-hidden="true">★</span><span data-i18n="bookmarks">書籤</span></button>
+    </nav>
+
+    <div id="places-row" class="places-row"></div>
+
+    <div class="card map-card">
+      <div class="card-head">
+        <strong data-i18n="nearbyMap">附近地圖</strong>
+        <span class="spacer"></span>
+        <button id="map-toggle" class="mini-btn" aria-expanded="true" data-i18n="collapse">收起</button>
+        <button id="map-full" class="mini-btn" data-i18n="fullscreen">全屏</button>
+      </div>
+      <div id="home-map" class="map" role="application" aria-label="附近車站地圖"></div>
+      <div id="map-filters" class="chips" role="group" aria-label="交通工具篩選"></div>
+    </div>
+
+    <div class="segment" role="tablist" aria-label="附近或常用">
+      <button role="tab" id="seg-nearby" aria-selected="true" data-i18n="nearby">附近</button>
+      <button role="tab" id="seg-fav" aria-selected="false" data-i18n="frequent">常用</button>
+    </div>
+    <div id="nearby-list" aria-live="polite"></div>
+    <div id="fav-list" hidden></div>
+    <p class="fineprint" id="home-updated"></p>
+  </section>
+
+  <!-- 港鐵 -->
+  <section class="view" id="view-mtr" hidden aria-label="港鐵">
+    <h2 data-i18n="mtrTitle">港鐵 · 輕鐵 · 港鐵巴士</h2>
+    <div id="mtr-lines"></div>
+    <h3 data-i18n="lrtTitle">輕鐵</h3>
+    <div id="lrt-routes" class="chip-grid"></div>
+    <h3 data-i18n="mtrBusTitle">港鐵巴士</h3>
+    <div id="mtrbus-routes" class="chip-grid"></div>
+  </section>
+
+  <!-- 巴士 -->
+  <section class="view" id="view-bus" hidden aria-label="巴士">
+    <h2 data-i18n="busTitle">九巴 · 龍運 · 城巴</h2>
+    <div class="searchbar"><span aria-hidden="true">⌕</span>
+      <input id="bus-search" type="search" autocomplete="off" data-i18n-ph="busSearchPh" placeholder="輸入路線號碼，例如 968、A21、1">
+    </div>
+    <div id="bus-results"></div>
+  </section>
+
+  <!-- 規劃 -->
+  <section class="view" id="view-plan" hidden aria-label="最佳路線規劃">
+    <h2 data-i18n="planTitle">最佳路線</h2>
+    <div class="card plan-form">
+      <label><span data-i18n="from">起點</span>
+        <input id="plan-from" type="search" autocomplete="off" data-i18n-ph="fromPh" placeholder="目前定位／車站／地址">
+      </label>
+      <div id="plan-from-sug" class="sug"></div>
+      <button id="plan-swap" class="mini-btn" aria-label="交換起訖">⇅ <span data-i18n="swap">交換</span></button>
+      <label><span data-i18n="to">終點</span>
+        <input id="plan-to" type="search" autocomplete="off" data-i18n-ph="toPh" placeholder="車站／地址／地點">
+      </label>
+      <div id="plan-to-sug" class="sug"></div>
+      <details><summary><strong>更多選項</strong></summary>
+      <label>中途點（可選）<input id="plan-via" type="search" autocomplete="off" placeholder="例如：先去學校"></label>
+      <div class="chips" role="group" aria-label="時間">
+        <select id="plan-time-mode" aria-label="時間模式" style="font:inherit;padding:10px;border-radius:999px">
+          <option value="now">而家出發</option><option value="depart">幾點出發</option><option value="arrive">幾點前到達</option>
+        </select>
+        <input id="plan-time" type="time" aria-label="時間" style="font:inherit;padding:10px;border-radius:999px">
+      </div></details>
+      <div class="chips" id="plan-sort" role="group" aria-label="排序">
+        <button data-sort="fast" aria-pressed="true" data-i18n="sortFast">最快</button>
+        <button data-sort="walk" aria-pressed="false" data-i18n="sortWalk">最少步行</button>
+        <button data-sort="transfer" aria-pressed="false" data-i18n="sortTransfer">最少轉車</button>
+        <button data-sort="cheap" aria-pressed="false" data-i18n="sortCheap">最平</button>
+        <button data-sort="access" aria-pressed="false" data-i18n="sortAccess">無障礙優先</button>
+      </div>
+      <button id="plan-go" class="primary big" data-i18n="planGo">搵最佳路線</button>
+      <button id="plan-ai" class="ghost big">✦ <span data-i18n="aiExplain">AI 白話解釋</span></button>
+      <p class="fineprint" data-i18n="planNote">步行時間以直線距離估算；等候以班距／即時到站估算，唔係保證。</p>
+    </div>
+    <div id="plan-map" class="map plan-map" role="application" aria-label="路線地圖" hidden></div>
+    <div id="plan-results" aria-live="polite"></div>
+  </section>
+
+  <!-- 我的 -->
+  <section class="view" id="view-me" hidden aria-label="我的">
+    <h2 data-i18n="meTitle">我的</h2>
+    <div id="me-content"></div>
+  </section>
+</main>
+
+<nav id="bottomnav" aria-label="主要分頁">
+  <button data-view="home" aria-current="page"><span aria-hidden="true">⌂</span><span data-i18n="tabHome">主頁</span></button>
+  <button data-view="mtr"><span aria-hidden="true">🚇</span><span data-i18n="tabMtr">港鐵</span></button>
+  <button data-view="bus"><span aria-hidden="true">🚌</span><span data-i18n="tabBus">巴士</span></button>
+  <button data-view="plan"><span aria-hidden="true">🧭</span><span data-i18n="tabPlan">規劃</span></button>
+  <button data-view="me"><span aria-hidden="true">★</span><span data-i18n="tabMe">我的</span></button>
+</nav>
+
+<div id="sheet-backdrop" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div id="sheet-handle" aria-hidden="true"></div>
+  <button id="sheet-close" class="icon-btn sheet-close" aria-label="關閉">✕</button>
+  <div id="sheet-body"></div>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="alert-card" role="alertdialog" aria-labelledby="alert-title" hidden></div>
+
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
