@@ -84,3 +84,10 @@ AI 供應商 CORS（OPTIONS 預檢，無真 Key）：Agnes 204 `*`、Gemini 200�
 - 天氣警告＋特別交通消息同屏核對：頂欄右上天氣 pill＋警告徽章、主頁交通消息橫額、晨早一覽同列，已有齊，唔重複加卡（截圖 47 同屏見天氣 19°＋交通事故橫額＋附近到站）。
 - 測試：單元測試 16 項全過（新增 pinWatched 1 公里置頂、聯營合併唔誤食嶼巴/小巴同號路線）；Playwright 手機 390×844（公開座標東涌站/天水圍站，官方 API 經本機轉發真數據，pageerror 0）：東涌附近見嶼巴徽章＋主角卡 37H、巴士分頁嶼巴 38/37M 真 ETA、搜尋 11→嶼巴路線頁揀站 ETA＋關注掣、天水圍小巴入附近＋預置關注站置頂第一卡標已關注、搜尋 44 見小巴。截圖 47–50。
 - 未驗：真 iPhone/iPad GPS、嶼巴/小巴 ETA 真機直連、SW v6 更新生效（刷新可能兩次）、關注置頂真機手感；電車/渡輪未核實官方即時 ETA，冇接唔估。
+
+## 2026-12-31 九宮格溢出修復
+- Kenny 真機淺色截圖：巴士九宮格右欄被切（268X/68X 目的地徽章截斷）。
+- 根源：格仔 grid 欄寬用 1fr（minmax(auto,1fr)），grid item min-width:auto，「即將抵達」大字＋「趕唔切」徽章唔換行 min-content 撐闊成欄，body overflow-x:clip 切走右欄；Safari 計 min-content 同 Chromium 有差異。
+- 修法：全站 grid 欄寬改 minmax(0,1fr)（tile-grid/bn-grid/weather-grid/bigbtns/tools/bottomnav），格仔 min-width:0，目的地/站名 overflow-wrap:anywhere 正常換行，分鐘＋徽章 flex-wrap 徽章唔夠位落下一行，SW 升 v7。
+- 驗證：Playwright 390×844 注入同構最差內容格仔（巴士最近/港鐵附近/常用小格/附近生活/交接/天氣/三掣），深淺色×標準/大/特大 6 組量度右邊界同內部 scrollWidth，修前右欄 right=529.8px（vw 390）重現，修後 6 組零溢出、pageerror 0；截圖 51-grid-* 6 張；單元測試 16 項全過。
+- 未驗：真 iPhone Safari 刷新後實測（SW v7，可能刷新兩次）。

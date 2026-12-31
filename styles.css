@@ -418,3 +418,44 @@ html[data-font="large"] .bn-row,html[data-font="xlarge"] .bn-row{
   grid-template-areas:"route dest" "route mins" "route dist"}
 html[data-font="large"] .bn-row .bn-mins,html[data-font="xlarge"] .bn-row .bn-mins{
   flex-direction:row;align-items:baseline;gap:8px;text-align:left}
+
+/* ===== 九宮格溢出修復 2026-12-31 真機截圖：巴士九宮格右欄被切 =====
+   根源：所有格仔 grid 用 1fr（= minmax(auto,1fr)），grid item 預設
+   min-width:auto，格入面唔換行內容（「即將抵達」大字＋「趕唔切」徽章
+   同一行、長目的地）嘅 min-content 撐闊成欄，右欄超出螢幕，
+   body overflow-x:clip 將溢出切走。Safari 計 min-content 同 Chromium
+   有差異，所以 Chromium 截圖過、真機 iPhone 先爆。
+   修法：欄寬一律 minmax(0,1fr)、格仔 min-width:0、內容可換行、
+   分鐘同徽章唔夠位就徽章落下一行，唔准撐闊欄。 */
+.tools{grid-template-columns:repeat(4,minmax(0,1fr))}
+#bottomnav{grid-template-columns:repeat(5,minmax(0,1fr))}
+.weather-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:560px){.tile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:820px){.tile-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile-grid.small{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(min-width:560px){.tile-grid.small{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.bigbtns{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tools,.weather-grid,.tile-grid,.bigbtns,.bn-grid,#bottomnav{width:100%;max-width:100%}
+.tools>*,.weather-grid>*,.tile-grid>*,.bigbtns>*,.bn-grid>*,#bottomnav>*{
+  min-width:0;max-width:100%}
+.tile,.bn-tile{justify-self:stretch;min-width:0;overflow-wrap:break-word}
+.tile-name,.tile-route,.handoff-tile strong,.bn-tile b{overflow-wrap:anywhere}
+.tile .dist,.small-tile .dist,.bn-tile span{overflow-wrap:anywhere;min-width:0}
+.bn-tile .route-no{overflow-wrap:anywhere}
+.bn-tile .eta-dest{white-space:normal;overflow:visible;text-overflow:clip;
+  display:block;-webkit-line-clamp:none;overflow-wrap:anywhere}
+.bn-tile .bn-dist{overflow-wrap:anywhere}
+/* 分鐘＋徽章：可換行，徽章唔夠位落下一行，唔撐欄 */
+.bn-tile .bn-mins{flex-wrap:wrap;row-gap:3px;min-width:0;max-width:100%}
+.bn-tile .bn-mins strong{font-size:1.28rem;white-space:nowrap}
+.bn-tile .catch{white-space:normal;text-align:center}
+.bigbtn{white-space:normal;overflow-wrap:anywhere}
+.tools button{min-width:0;overflow-wrap:anywhere}
+#bottomnav button{min-width:0;overflow-wrap:anywhere}
+.chip-grid button,.chips button{max-width:100%;overflow-wrap:anywhere}
+.segment button{min-width:0;overflow-wrap:anywhere}
+.home-controls .segment{min-width:0}
+main,.view,.card{min-width:0;max-width:100%}
+.bn-tile .catch{font-size:.78rem;padding:2px 7px}
