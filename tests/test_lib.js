@@ -174,3 +174,18 @@ t("LRT flip phase: official minute flips ~:15, not fetch+60s (2026-12-31 poll fi
   assert.strictEqual(L.displayMins({ minsAtFetch: 8, fetchedAt: t0 },
     Date.parse("2026-12-31T13:39:25+08:00")), 8);
 });
+t("searchPoiIndex: elderly/youth/hotel/school types + icons", () => {
+  const items = [
+    ["永生護老院有限公司", "屯門區 · 良田村101號", 22.398, 113.974, "elderly", "ETERNAL LIFE"],
+    ["香港小童群益會賽馬會上環青少年綜合服務中心", "中西區", 22.286, 114.15, "youth", "BGCA"],
+    ["港島香格里拉大酒店", "金鐘", 22.277, 114.164, "hotel", "Island Shangri-La"],
+    ["何福堂書院", "屯門", 22.3958, 113.9781, "school", "Hoh Fuk Tong College"],
+  ];
+  assert.strictEqual(L.searchPoiIndex(items, "永生護老院")[0].icon, "🧓");
+  assert.strictEqual(L.searchPoiIndex(items, "上環青少年")[0].type, "youth");
+  assert.strictEqual(L.searchPoiIndex(items, "香格里拉酒店")[0].type, "hotel");
+  assert.strictEqual(L.searchPoiIndex(items, "何福堂書院")[0].type, "school");
+  assert.strictEqual(L.classifyPlace("永生護老院").type, "elderly");
+  assert.strictEqual(L.classifyPlace("某某青少年中心").type, "youth");
+  assert.strictEqual(L.classifyPlace("某某大酒店").type, "hotel");
+});

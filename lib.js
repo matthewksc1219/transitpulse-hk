@@ -193,10 +193,62 @@
     }
     return best;
   }
+
+  const POI_TYPES = {
+    elderly:{icon:"🧓",tc:"護老院",sc:"护老院",en:"Elderly home"},
+    youth:{icon:"🧑‍🤝‍🧑",tc:"青少年中心",sc:"青少年中心",en:"Youth centre"},
+    community:{icon:"🏘️",tc:"社區中心",sc:"社区中心",en:"Community centre"},
+    hotel:{icon:"🏨",tc:"酒店／賓館",sc:"酒店／宾馆",en:"Hotel"},
+    school:{icon:"🎓",tc:"學校",sc:"学校",en:"School"},
+    kindergarten:{icon:"🧸",tc:"幼稚園",sc:"幼稚园",en:"Kindergarten"},
+    university:{icon:"🏛️",tc:"大學",sc:"大学",en:"University"},
+    hospital:{icon:"🏥",tc:"醫院",sc:"医院",en:"Hospital"},
+    clinic:{icon:"🩺",tc:"診所",sc:"诊所",en:"Clinic"},
+    church:{icon:"⛪",tc:"教會／宗教場所",sc:"教会／宗教场所",en:"Place of worship"},
+    library:{icon:"📚",tc:"圖書館",sc:"图书馆",en:"Library"},
+    sports:{icon:"🏟️",tc:"體育館",sc:"体育馆",en:"Sports centre"},
+    market:{icon:"🧺",tc:"街市",sc:"街市",en:"Market"},
+    mall:{icon:"🛍️",tc:"商場",sc:"商场",en:"Mall"},
+    estate:{icon:"🏠",tc:"屋苑",sc:"屋苑",en:"Estate"},
+    gov:{icon:"🏛️",tc:"政府部門",sc:"政府部门",en:"Government"},
+    police:{icon:"🚓",tc:"警署",sc:"警署",en:"Police station"},
+    fire:{icon:"🚒",tc:"消防局",sc:"消防局",en:"Fire station"},
+    park:{icon:"🌳",tc:"公園",sc:"公园",en:"Park"},
+    attraction:{icon:"🎡",tc:"景點",sc:"景点",en:"Attraction"},
+    food:{icon:"🍽️",tc:"餐廳",sc:"餐厅",en:"Restaurant"},
+    station:{icon:"🚇",tc:"車站",sc:"车站",en:"Station"},
+    centre:{icon:"🏢",tc:"中心",sc:"中心",en:"Centre"},
+    address:{icon:"📍",tc:"地址",sc:"地址",en:"Address"},
+  };
+  // POI 索引搜尋：items=[[label,sub,lat,lon,type,en],...]，預篩共同字加速
+  function searchPoiIndex(items, query, limit) {
+    const q = normSearch(query); if (!q || !items) return [];
+    const out = [];
+    for (const it of items) {
+      if (!it._n) it._n = normSearch(it[0]) + "|" + normSearch(it[5] || "");
+      if (!it._n.includes(q) && ![...q].some(ch => it._n.includes(ch))) continue;
+      const score = searchScore(query, [it[0], it[5]]);
+      if (score < 40) continue;
+      const meta = POI_TYPES[it[4]] || POI_TYPES.address;
+      out.push({ label: it[0], sub: it[1], lat: it[2], lon: it[3], type: it[4],
+        icon: meta.icon, typeLabel: meta, score: score + 4, source: "poi" });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, limit || 8);
+  }
   function classifyPlace(label) {
     const s = String(label || "");
+    if (/護老院|安老院|老人院|長者之家/i.test(s)) return { type:"elderly", ...POI_TYPES.elderly };
+    if (/青少年中心|青年中心|兒童及青年中心/i.test(s)) return { type:"youth", ...POI_TYPES.youth };
+    if (/社區中心|社區會堂/i.test(s)) return { type:"community", ...POI_TYPES.community };
+    if (/酒店|賓館|HOTEL|HOSTEL/i.test(s)) return { type:"hotel", ...POI_TYPES.hotel };
+    if (/圖書館|LIBRARY/i.test(s)) return { type:"library", ...POI_TYPES.library };
+    if (/體育館|運動場|SPORTS/i.test(s)) return { type:"sports", ...POI_TYPES.sports };
+    if (/街市|MARKET/i.test(s)) return { type:"market", ...POI_TYPES.market };
+    if (/警署|POLICE/i.test(s)) return { type:"police", ...POI_TYPES.police };
+    if (/消防局|FIRE STATION/i.test(s)) return { type:"fire", ...POI_TYPES.fire };
     if (/學校|書院|小學|中學|幼稚園|大學|學院|SCHOOL|COLLEGE|UNIVERSITY|KINDERGARTEN/i.test(s))
       return { type: "school", icon: "🎓", tc: "學校", sc: "学校", en: "School" };
+    if (/教會|禮拜堂|CHURCH/i.test(s)) return { type:"church", ...POI_TYPES.church };
     if (/醫院|診所|醫療|HOSPITAL|CLINIC/i.test(s))
       return { type: "hospital", icon: "🏥", tc: "醫院", sc: "医院", en: "Hospital" };
     if (/商場|廣場|MALL|PLAZA|百貨/i.test(s))
@@ -260,7 +312,7 @@
     const sec = +m[3];
     return ((sec - 15 + 60) % 60) * 1000;
   }
-  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel, pinWatched, normSearch, searchScore, classifyPlace, parseAls, ambiguousPlace, lrtFlipPhaseMs };
+  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel, pinWatched, normSearch, searchScore, classifyPlace, parseAls, ambiguousPlace, lrtFlipPhaseMs, POI_TYPES, searchPoiIndex };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TPLib = api;
 })(typeof window !== "undefined" ? window : globalThis);

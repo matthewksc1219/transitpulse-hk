@@ -1700,6 +1700,14 @@ async function fetchAls(q, timeout) {
   alsCache.set(key, { list, at: Date.now() });
   return list;
 }
+let poiState = { items: null, loading: null, failed: false };
+function loadPoi() {
+  if (poiState.items) return Promise.resolve(poiState.items);
+  if (!poiState.loading) poiState.loading = fetchJSON("data/poi.json", { timeout: 15000 })
+    .then(d => { poiState.items = d.items || []; poiState.failed = false; return poiState.items; })
+    .catch(() => { poiState.failed = true; poiState.loading = null; return []; });
+  return poiState.loading;
+}
 async function suggestPlaces(q, opts = {}) {
   q = (q || "").trim();
   const pinned = pinnedPlaces(q);
@@ -1713,7 +1721,10 @@ async function suggestPlaces(q, opts = {}) {
     const seen = new Set(), out = [];
     for (const x of [...pinned, ...local, ...als]) {
       const k = L.normSearch(x.label) + "|" + (+x.lat).toFixed(3) + "|" + (+x.lon).toFixed(3);
-      if (seen.has(k)) continue; seen.add(k); out.push(x);
+      if (seen.has(k)) continue;
+      if (out.some(y => L.normSearch(y.label) === L.normSearch(x.label) &&
+          L.haversine(y, x) < 200)) continue; // POI/ALS 同一地方唔重複
+      seen.add(k); out.push(x);
     }
     // 置頂（收藏/最近）保持最前，其餘按評分（完全相同>開頭>包含>模糊）
     const pin = out.filter(x => x.pinned), rest = out.filter(x => !x.pinned)
@@ -1722,11 +1733,16 @@ async function suggestPlaces(q, opts = {}) {
   };
   if (q.length < 2) return merge([]);
   if (opts.localFirst && local.length && local[0].score >= 85) return merge([]);
-  if (opts.onPartial) opts.onPartial(merge([]), true); // 本機即出，ALS 到再更新
-  try {
-    const als = await fetchAls(q, opts.timeout);
-    return merge(als);
-  } catch { return merge([]); }
+  if (opts.onPartial) opts.onPartial(merge([]), true); // 本機即出，POI/ALS 到再更新
+  const [alsR, poiR] = await Promise.allSettled([
+    fetchAls(q, opts.timeout),
+    loadPoi().then(items => L.searchPoiIndex(items, q, 8)),
+  ]);
+  const als = alsR.status === "fulfilled" ? alsR.value : [];
+  const poi = poiR.status === "fulfilled" ? poiR.value : [];
+  if (alsR.status !== "fulfilled" && poiState.failed) suggestPlaces.lastError = true;
+  else suggestPlaces.lastError = false;
+  return merge([...poi, ...als]);
 }
 function sugRowHtml(s, i) {
   const tag = typeTag(s.typeLabel);
@@ -1737,9 +1753,9 @@ function sugRowHtml(s, i) {
     ${tag ? `<span class="sug-tag">${esc(tag)}</span>` : ""}</button>`;
 }
 const ALS_PRIVACY = () => tri(
-  "地址建議由地政總署 ALS 提供：只傳你打嘅文字，唔傳定位。",
-  "地址建议由地政总署 ALS 提供：只传你打的文字，不传定位。",
-  "Address suggestions from Lands Dept ALS: only your typed text is sent, never your location.");
+  "地方建議：本機 POI 索引（OSM／社署／醫管局）＋地政總署 ALS；只傳你打嘅文字去 ALS，唔傳定位。",
+  "地方建议：本机 POI 索引（OSM／社署／医管局）＋地政总署 ALS；只传你打的文字去 ALS，不传定位。",
+  "Places: on-device POI index (OSM/SWD/HA) + Lands Dept ALS; only typed text goes to ALS, never your location.");
 /* 即時建議下拉：打字即出本機＋ALS、空輸入出收藏/最近、鍵盤上下揀、揀咗記座標 */
 function attachPlaceSuggest(input, box, onPick, opts = {}) {
   if (!input || !box) return;
@@ -1774,8 +1790,11 @@ function attachPlaceSuggest(input, box, onPick, opts = {}) {
         render(partial, tri("搜尋地址中…", "搜寻地址中…", "Searching addresses…")); },
     });
     if (my !== seq || input.value.trim() !== q) return; // 過時結果唔好蓋新輸入
-    render(list, list.length ? "" :
-      tri("搵唔到相近地方，試下打屋苑／學校／街道名。", "找不到相近地方，试下打屋苑／学校／街道名。",
+    render(list, list.length ? "" : suggestPlaces.lastError
+      ? tri("地方資料暫時取唔到（唔代表冇呢個地方），請稍後再試或打街道地址。",
+            "地方资料暂时取不到（不代表没有这个地方），请稍后再试或打街道地址。",
+            "Place data unavailable right now (that does not mean it does not exist). Try again or type a street address.")
+      : tri("搵唔到相近地方，試下打屋苑／學校／街道名。", "找不到相近地方，试下打屋苑／学校／街道名。",
           "No nearby match. Try an estate, school or street name."));
   }, 250);
   input.addEventListener("input", run);
