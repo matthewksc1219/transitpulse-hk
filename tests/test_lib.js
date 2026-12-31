@@ -189,3 +189,37 @@ t("searchPoiIndex: elderly/youth/hotel/school types + icons", () => {
   assert.strictEqual(L.classifyPlace("某某青少年中心").type, "youth");
   assert.strictEqual(L.classifyPlace("某某大酒店").type, "hotel");
 });
+t("eta stability drift labels", () => {
+  assert.strictEqual(L.etaDriftSec(1000000, 1120000), 120);
+  assert.strictEqual(L.etaStabilityLabel(30), "stable");
+  assert.strictEqual(L.etaStabilityLabel(90), "slight");
+  assert.strictEqual(L.etaStabilityLabel(300), "volatile");
+  assert.strictEqual(L.etaStabilityLabel(null), null);
+});
+t("parseJti journey time indicators xml", () => {
+  const xml = `<jtis_journey_list><jtis_journey_time><LOCATION_ID>H1</LOCATION_ID><DESTINATION_ID>CH</DESTINATION_ID><CAPTURE_DATE>2026-12-31T17:36:00</CAPTURE_DATE><JOURNEY_TYPE>1</JOURNEY_TYPE><JOURNEY_DATA>13</JOURNEY_DATA><COLOUR_ID>2</COLOUR_ID><JOURNEY_DESC/></jtis_journey_time><jtis_journey_time><LOCATION_ID>H2</LOCATION_ID><DESTINATION_ID>WH</DESTINATION_ID><CAPTURE_DATE>2026-12-31T17:36:00</CAPTURE_DATE><JOURNEY_TYPE>2</JOURNEY_TYPE><JOURNEY_DATA>0</JOURNEY_DATA><COLOUR_ID>-1</COLOUR_ID></jtis_journey_time></jtis_journey_list>`;
+  const rows = L.parseJti(xml);
+  assert.strictEqual(rows.length, 1);
+  assert.strictEqual(rows[0].loc, "H1"); assert.strictEqual(rows[0].mins, 13); assert.strictEqual(rows[0].colour, 2);
+});
+t("airportArriveBy flight minus buffer", () => {
+  assert.strictEqual(L.airportArriveBy("23:30", 180), "20:30");
+  assert.strictEqual(L.airportArriveBy("01:00", 120), "23:00");
+  assert.strictEqual(L.airportArriveBy("", 120), null);
+});
+t("plan share link encode/decode roundtrip", () => {
+  const link = L.encodePlanLink({ label: "天水圍站", lat: 22.4445, lon: 114.0019 },
+    { label: "香港國際機場", lat: 22.308, lon: 113.9185 });
+  const back = L.decodePlanLink(link);
+  assert.strictEqual(back.from.label, "天水圍站");
+  assert(Math.abs(back.to.lat - 22.308) < 1e-9);
+  assert.strictEqual(L.decodePlanLink("#home"), null);
+});
+t("nearestPoi emergency hospital/police", () => {
+  const items = [["屯門醫院","屯門",22.407,113.976,"hospital","TMH"],
+    ["遠醫院","遠",22.30,114.17,"hospital","Far"],
+    ["屯門警署","屯門",22.395,113.975,"police","TMPS"]];
+  const out = L.nearestPoi(items, { lat: 22.40, lon: 113.975 }, ["hospital"], 1);
+  assert.strictEqual(out[0].label, "屯門醫院");
+  assert.strictEqual(L.nearestPoi(items, null, ["hospital"]).length, 0);
+});

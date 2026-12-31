@@ -312,7 +312,64 @@
     const sec = +m[3];
     return ((sec - 15 + 60) % 60) * 1000;
   }
-  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel, pinWatched, normSearch, searchScore, classifyPlace, parseAls, ambiguousPlace, lrtFlipPhaseMs, POI_TYPES, searchPoiIndex };
+
+  // ETA 穩定性：同一班車預計到站時刻前後漂移（秒）。>120 秒標波動，唔好扮準。
+  function etaDriftSec(prevEpoch, newEpoch) {
+    if (!prevEpoch || !newEpoch) return null;
+    return Math.round((newEpoch - prevEpoch) / 1000);
+  }
+  function etaStabilityLabel(driftSec) {
+    if (driftSec === null || driftSec === undefined) return null;
+    const a = Math.abs(driftSec);
+    return a <= 60 ? "stable" : a <= 120 ? "slight" : "volatile";
+  }
+  // 行車時間指標 XML（運輸署，每 2 分鐘）：解析 LOCATION/DESTINATION/分鐘/顏色
+  function parseJti(xml) {
+    const out = [];
+    const re = /<jtis_journey_time>([\s\S]*?)<\/jtis_journey_time>/g;
+    let m;
+    const tag = (b, n) => { const x = new RegExp("<" + n + ">([^<]*)</" + n + ">").exec(b); return x ? x[1].trim() : ""; };
+    while ((m = re.exec(String(xml || "")))) {
+      const b = m[1];
+      out.push({ loc: tag(b, "LOCATION_ID"), dest: tag(b, "DESTINATION_ID"),
+        capture: tag(b, "CAPTURE_DATE"), type: +tag(b, "JOURNEY_TYPE") || 0,
+        mins: parseFloat(tag(b, "JOURNEY_DATA")), colour: parseInt(tag(b, "COLOUR_ID"), 10),
+        desc: tag(b, "JOURNEY_DESC") });
+    }
+    return out.filter(x => x.type === 1 && isFinite(x.mins));
+  }
+  // 機場：航班時間減預留（分鐘）= 最遲到機場時間 "HH:MM"
+  function airportArriveBy(flightHHMM, bufferMin) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(flightHHMM || ""));
+    if (!m) return null;
+    let t = (+m[1]) * 60 + (+m[2]) - (bufferMin || 120);
+    t = ((t % 1440) + 1440) % 1440;
+    return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+  }
+  // 分享行程連結：#planx?f=label|lat|lon&t=label|lat|lon（只含用戶揀嘅地點，唔含定位歷史）
+  function encodePlanLink(from, to) {
+    const enc = p => [p.label || "", (+p.lat).toFixed(5), (+p.lon).toFixed(5)].join("|");
+    return "#planx?f=" + encodeURIComponent(enc(from)) + "&t=" + encodeURIComponent(enc(to));
+  }
+  function decodePlanLink(hash) {
+    const m = /planx\?(.+)$/.exec(String(hash || ""));
+    if (!m) return null;
+    const q = new URLSearchParams(m[1]);
+    const dec = v => { if (!v) return null; const [label, lat, lon] = v.split("|");
+      const la = parseFloat(lat), lo = parseFloat(lon);
+      return label && isFinite(la) && isFinite(lo) ? { label, lat: la, lon: lo } : null; };
+    const from = dec(q.get("f")), to = dec(q.get("t"));
+    return from && to ? { from, to } : null;
+  }
+  // POI 最近設施（緊急模式）：items 同 searchPoiIndex 格式
+  function nearestPoi(items, pos, types, limit) {
+    if (!pos) return [];
+    return (items || []).filter(it => types.includes(it[4]))
+      .map(it => ({ label: it[0], sub: it[1], lat: it[2], lon: it[3], type: it[4],
+        dist: haversine(pos, { lat: it[2], lon: it[3] }) }))
+      .sort((a, b) => a.dist - b.dist).slice(0, limit || 3);
+  }
+  const api = { haversine, walkMinutes, fmtDist, etaMinutes, displayMins, parseLrtMins, mtrBusMins, normDest, fmtEta, clockOf, mergeJointEtas, mergeNearbyStops, leaveNow, dijkstra, staleLevel, pinWatched, normSearch, searchScore, classifyPlace, parseAls, ambiguousPlace, lrtFlipPhaseMs, POI_TYPES, searchPoiIndex, etaDriftSec, etaStabilityLabel, parseJti, airportArriveBy, encodePlanLink, decodePlanLink, nearestPoi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TPLib = api;
 })(typeof window !== "undefined" ? window : globalThis);

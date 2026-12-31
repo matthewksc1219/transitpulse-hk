@@ -107,7 +107,7 @@ const S = {
   lang: store.get("lang", "tc"), mode: store.get("mode", "simple"),
   font: store.get("font", "normal"), theme: store.get("theme", "auto"),
   contrast: store.get("contrast", false), motion: store.get("motion", false),
-  powerSave: store.get("powerSave", false), notify: store.get("notify", false),
+  powerSave: store.get("powerSave", false), notify: store.get("notify", false), elder: store.get("elder", false),
   vibrate: store.get("vibrate", false), smart: store.get("smart", true),
   morning: store.get("morning", true), pref: store.get("pref", "all"),
   favs: store.get("favs", []), places: store.get("places", []),
@@ -139,7 +139,7 @@ function applyPrefs() {
   const dark = S.theme === "dark" || (S.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   h.dataset.theme = dark ? "dark" : "light";
   h.dataset.contrast = S.contrast ? "high" : "";
-  h.dataset.motion = S.motion ? "reduce" : "";
+  h.dataset.motion = S.motion ? "reduce" : ""; h.dataset.elder = S.elder ? "1" : "";
   applyI18n();
 }
 
@@ -431,7 +431,7 @@ function compactEtaHtml(groups, limit = 3, showAll = false) {
       <button class="compact-main" data-compact-toggle aria-expanded="false" aria-label="${esc(e.route)} ${esc(dest || "")}">
         <span class="route-no">${esc(e.route)}</span>
         <span class="eta-dest">${esc(t("towards"))} ${esc(dest || "")}${e.plat ? ` · ${t("platform")} ${esc(e.plat)}` : ""}
-          <small class="dist">${esc(ops)}${sched ? " · " + t("scheduled") : ""}</small></span>
+          <small class="dist">${esc(ops)}${sched ? " · " + t("scheduled") : ""}</small>${stabilityBadge(e)}</span>
         <span class="compact-mins">${mins.map((m,i)=>`<strong class="${i===0?(m<=3?"soon-min first":"first"):""}" data-eta-epoch="${g[i].eta ? new Date(g[i].eta).getTime() : ""}" data-mins-at-fetch="${g[i].minsAtFetch ?? ""}" data-fetched-at="${g[i].fetchedAt ?? ""}" data-flip-phase="${g[i].flipPhaseMs ?? ""}">${esc(L.fmtEta(m,S.lang))}</strong>`).join("<span class=\"dot-sep\">・</span>")}</span>
       </button>
       <div class="compact-detail" hidden>${g.map(x => etaRowHtml(x)).join("")}</div>
@@ -2567,7 +2567,8 @@ function renderPlans(plans, from, to, ms) {
   box.querySelectorAll("[data-plan-share]").forEach(b => b.onclick = () => {
     const p = plans[+b.dataset.planShare];
     shareText(`${from.label} → ${to.label}`,
-      `${from.label} → ${to.label}：約 ${Math.round(p.total)} 分鐘，${p.legs.filter(l => l.kind === "ride").map(l => l.seq.label).join(" → ") || "步行"}`);
+      `${from.label} → ${to.label}：約 ${Math.round(p.total)} 分鐘，${p.legs.filter(l => l.kind === "ride").map(l => l.seq.label).join(" → ") || "步行"}`,
+      location.origin + location.pathname + L.encodePlanLink(from, to));
   });
   showPlanOnMap(plans[0], from, to);
 }
@@ -2970,11 +2971,11 @@ function switchRow(key, label, desc) {
 }
 function renderMe() {
   const el = $("#me-content");
-  const healthRows = ["mtr", "lrt", "mtrbus", "kmb", "ctb", "nlb", "gmb", "traffic", "hko", "als"].map(k => {
+  const healthRows = ["mtr", "lrt", "mtrbus", "kmb", "ctb", "nlb", "gmb", "ferry", "jti", "traffic", "hko", "als"].map(k => {
     const h = S.health[k];
     return `<div class="set-row"><span class="dot ${h ? (h.ok ? "ok" : "bad") : "warn"}"></span>
       <div class="grow">${{ mtr: "港鐵重鐵", lrt: "輕鐵", mtrbus: "港鐵巴士", kmb: "九巴", ctb: "城巴", nlb: "嶼巴", gmb: "專線小巴",
-        traffic: "特別交通消息", hko: "天文台天氣", als: "地址搜尋 ALS" }[k]}</div>
+        traffic: "特別交通消息", hko: "天文台天氣", als: "地址搜尋 ALS", ferry: "渡輪 ETA", jti: "行車時間指標" }[k]}</div>
       <span class="dist">${h ? (h.ok ? "正常 " + L.clockOf(new Date(h.at).toISOString()) + (h.ms ? " · " + h.ms + "ms" : "")
         : "失敗 " + esc(h.err || "")) : "未查詢"}</span></div>`;
   }).join("");
@@ -3013,6 +3014,11 @@ function renderMe() {
       ${switchRow("vibrate", t("vibrate"))}
       ${switchRow("smart", t("smartFav"), "按時段喺裝置推常用，可關閉清除")}
       ${switchRow("morning", t("morning"))}
+      ${switchRow("elder", "👵 長者一掣模式", "特大字＋一般模式＋收起次要內容，只留附近到站同大掣")}
+      <div class="set-row"><div class="grow"><strong>⭐ 收藏路線出門提醒（前景）</strong>
+        <div class="fineprint">App 開住時，收藏路線下一班入提醒窗彈通知；唔係背景推送</div></div>
+        <div class="chips">${[[0,"關"],[10,"10分鐘"],[20,"20分鐘"]].map(([v,l]) =>
+          `<button data-fav-remind="${v}" aria-pressed="${store.get("favRemindMins",0)===v}">${l}</button>`).join("")}</div></div>
       <div class="chips"><button id="me-clear-smart">${t("clear")}智能常用</button>
       <button id="me-install">${t("install")}</button></div>
     </div>
@@ -3025,6 +3031,11 @@ function renderMe() {
         <input id="sub-input" type="text" placeholder="例如：968、九龍塘、屯門"></label>
         <button class="mini-btn" id="sub-add">＋ 訂閱</button></div>
       <div id="sub-list"></div></div>
+    <div class="card"><h3>📱 捷徑／桌面小工具說明</h3>
+      <p class="fineprint">iPhone／iPad：Safari 分享掣 → 加入主畫面，即可全屏開；「捷徑」App 新建捷徑 → 加入「開啟 URL」→ 貼上本站連結（可加 #planx 分享連結直達規劃），再加到主畫面或用 Siri 講捷徑名開啟。
+      Android／桌面：瀏覽器選單 → 安裝應用程式／加到主畫面；桌面可將分享連結存做書籤。
+      PWA 冇原生桌面小工具同鎖屏實況活動，唔扮做到；通知只限前景／已安裝 PWA 本機通知。</p>
+      <div class="chips"><button id="me-copy-home">複製主頁連結</button></div></div>
     <div class="card"><h3>✦ AI Key（BYOK，最多 5 個）</h3>
       <p class="fineprint">Key 只存呢部裝置，絕不上傳後端，匯出唔包 Key，費用自付。先揀免費唔綁卡供應商。</p>
       <div id="ai-slots"></div>
@@ -3104,8 +3115,16 @@ function renderMe() {
   el.querySelectorAll("[data-switch]").forEach(b => b.onclick = async () => {
     const k = b.dataset.switch;
     if (k === "notify" && !S.notify) { if (!await requestNotify()) return; }
-    S[k] = !S[k]; store.set(k, S[k]); applyPrefs(); renderMe(); renderMorning();
+    S[k] = !S[k]; store.set(k, S[k]);
+    if (k === "elder" && S.elder) { S.font = "xlarge"; S.mode = "simple";
+      store.set("font", S.font); store.set("mode", S.mode); }
+    applyPrefs(); renderMe(); renderMorning(); renderBigBtns();
   });
+  el.querySelectorAll("[data-fav-remind]").forEach(b => b.onclick = () => {
+    store.set("favRemindMins", +b.dataset.favRemind); renderMe();
+    toast(+b.dataset.favRemind ? "收藏提醒已開（前景）" : "收藏提醒已關"); });
+  const copyHome = el.querySelector("#me-copy-home");
+  if (copyHome) copyHome.onclick = () => shareText("港行到站", "港行到站 TransitPulse HK", location.origin + location.pathname);
   el.querySelector("#me-clear-smart").onclick = () => { S.usage = {}; store.set("usage", {}); toast("已清除"); renderFavList(); };
   el.querySelector("#me-install").onclick = () => toast(S.lang === "en"
     ? "Browser menu → Add to Home Screen" : "瀏覽器分享掣 → 加入主畫面");
@@ -3244,6 +3263,9 @@ function setupVoice() {
 }
 async function handleDeepLink() {
   const h = location.hash.replace(/^#\/?/, "");
+  const shared = L.decodePlanLink(location.hash);
+  if (shared) { setPlanPoint("from", shared.from); setPlanPoint("to", shared.to);
+    switchView("plan"); runPlan(); return; }
   const [kind, a, b, c, d] = h.split("/").map(decodeURIComponent);
   if (kind === "route" && a && b) openRouteSheet(a, b, c || "O", d ? +d : 1);
   else if (kind === "plan" && a && b) {
@@ -3253,6 +3275,157 @@ async function handleDeepLink() {
     if (s) openStopSheet(s);
   }
 }
+
+/* ---------- 下一批改進：渡輪/行車指標/機場/口岸/活動/緊急/分享/長者/收藏提醒 ---------- */
+const SUN_FERRY = ["CECC","CCCE","CEMW","MWCE","NPHH","HHNP","NPKC","KCNP",
+  "IIPECMUW","IIMUWPEC","IIMUWCMW","IICMWMUW","IICMWCHC","IICHCCMW","IICHCMUW","IIMUWCHC"];
+const HKKF_ROUTES = { 1: "中環往來索罟灣", 2: "中環往來榕樹灣", 3: "中環往來坪洲", 4: "坪洲往來喜靈洲" };
+let ferryCache = null;
+async function loadFerry() {
+  const el = $("#ferry-line"); if (!el) return;
+  if (ferryCache && Date.now() - ferryCache.at < 60000) { el.innerHTML = ferryCache.html; return; }
+  const rows = [];
+  const sun = await Promise.allSettled(SUN_FERRY.map(c =>
+    fetchJSON("https://www.sunferry.com.hk/eta/?route=" + c, { timeout: 8000, health: "ferry" })));
+  for (const r of sun) if (r.status === "fulfilled")
+    for (const d of r.value.data || []) if (d.eta) rows.push({ op: "新渡輪", route: d.route_tc || d.routecode,
+      etaClock: d.eta, depart: d.depart_time, at: d.date_timestamp });
+  const hk = await Promise.allSettled(Object.keys(HKKF_ROUTES).flatMap(id =>
+    ["inbound", "outbound"].map(dir =>
+      fetchJSON(`https://www.hkkfeta.com/opendata/eta/${id}/${dir}`, { timeout: 8000, health: "ferry" })
+        .then(d => ({ id, dir, d })))));
+  for (const r of hk) if (r.status === "fulfilled")
+    for (const d of r.value.d.data || []) if (d.ETA) rows.push({ op: "港九小輪",
+      route: HKKF_ROUTES[r.value.id] + (r.value.dir === "outbound" ? "（去程）" : "（回程）"),
+      etaClock: String(d.ETA).slice(11, 16), depart: (d.session_time || "").slice(0, 5), at: r.value.d.generated_timestamp });
+  rows.sort((a, b) => a.etaClock.localeCompare(b.etaClock));
+  const html = rows.length ? rows.slice(0, 12).map(r =>
+    `<div class="eta-row"><span class="route-no">⛴</span><span class="eta-dest">${esc(r.route)}
+      <small class="dist">${esc(r.op)}${r.depart ? " · " + esc(r.depart) + " 開出" : ""}</small></span>
+      <span class="eta-times"><b>${esc(r.etaClock)}</b><small>預計抵達</small></span></div>`).join("") +
+    `<div class="muted small">官方即時 ETA · 更新 ${L.clockOf(new Date().toISOString())} · 以碼頭公布為準</div>`
+    : "渡輪即時 ETA 暫時取唔到（唔代表冇船），請睇營運商官方";
+  ferryCache = { at: Date.now(), html }; el.innerHTML = html;
+}
+const JTI_LOC = { H1:"告士打道東行近稅務大樓", H2:"堅拿道天橋北行近香港仔隧道出口", H3:"東區走廊西行近城市花園",
+  H11:"東區走廊西行近鯉景灣", K01:"渡船街南行近富榮花園", K02:"加士居道東行近理工大學", K03:"窩打老道南行近九龍醫院",
+  K04:"公主道南行近愛民邨", K05:"啟福道北行近油站", K06:"漆咸道北南行近佛光街",
+  SJ1:"大埔道沙田段近馬場", SJ2:"大老山公路近石門", SJ3:"吐露港公路近科學園", SJ4:"新田公路近博愛交匯處", SJ5:"屯門公路近屯門鄉事會路" };
+const JTI_DEST = { CH:"紅磡海底隧道", EH:"東區海底隧道", WH:"西區海底隧道", LRT:"獅子山隧道", SMT:"城門隧道",
+  TCT:"大老山隧道", TKTL:"汀九經大欖隧道", TKTM:"汀九經屯門公路", TSCA:"青沙管制區", TWCP:"荃灣經青山公路", TWTM:"荃灣經屯門公路" };
+async function loadJti() {
+  const el = $("#jti-line"); if (!el) return;
+  try {
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch("https://resource.data.one.gov.hk/td/jss/Journeytimev2.xml", { signal: ctrl.signal });
+    clearTimeout(timer); if (!r.ok) throw new Error("HTTP " + r.status);
+    const rows = L.parseJti(await r.text());
+    S.health.jti = { ok: true, at: Date.now() };
+    const rank = c => c === 1 ? 0 : c === 2 ? 1 : 2;
+    const sorted = rows.slice().sort((a, b) => rank(a.colour) - rank(b.colour) || b.mins - a.mins);
+    const dot = c => c === 1 ? "🔴" : c === 2 ? "🟠" : "🟢";
+    const cap = rows[0] ? rows[0].capture.slice(11, 16) : "";
+    el.innerHTML = sorted.slice(0, 8).map(x =>
+      `<div class="eta-row"><span class="eta-dest">${dot(x.colour)} ${esc(JTI_LOC[x.loc] || x.loc)} → ${esc(JTI_DEST[x.dest] || x.dest)}</span>
+       <span class="eta-times"><b>${Math.round(x.mins)} 分鐘</b></span></div>`).join("") +
+      `<div class="muted small">運輸署行車時間指標（約每 2 分鐘更新）· 數據時間 ${esc(cap)} · 紅=擠塞 橙=緩慢 綠=暢順；駕車／巴士路面參考，唔係公共交通到站時間</div>`;
+  } catch (e) { S.health.jti = { ok: false, at: Date.now(), err: String(e.message || e) };
+    el.textContent = "行車時間指標暫時取唔到（運輸署開放數據），唔代表路面暢順"; }
+}
+const AIRPORT_PT = { label: "香港國際機場", lat: 22.3080, lon: 113.9185 };
+const BORDER_PTS = [
+  { label: "羅湖管制站", lat: 22.5280, lon: 114.1130, note: "東鐵綫羅湖站" },
+  { label: "落馬洲管制站", lat: 22.5090, lon: 114.0650, note: "東鐵綫落馬洲站" },
+  { label: "深圳灣口岸", lat: 22.5030, lon: 113.9450, note: "巴士／小巴接駁" },
+  { label: "港珠澳大橋香港口岸", lat: 22.3090, lon: 113.9510, note: "穿梭巴士／機場巴士" },
+  { label: "高鐵西九龍站", lat: 22.3040, lon: 114.1640, note: "柯士甸／九龍站步行" },
+];
+const EVENT_VENUES = [
+  { label: "啟德體育園", lat: 22.3220, lon: 114.2020 },
+  { label: "香港體育館（紅館）", lat: 22.3010, lon: 114.1820 },
+  { label: "亞洲國際博覽館", lat: 22.3210, lon: 113.9430 },
+];
+function planBetween(from, to) {
+  if (from) setPlanPoint("from", from); else if (S.pos) setPlanPoint("from", { label: "目前定位", ...S.pos, isPos: true }, false);
+  setPlanPoint("to", to); switchView("plan"); runPlan();
+}
+function renderBorderEvent() {
+  const bg = $("#border-grid");
+  if (bg) bg.innerHTML = BORDER_PTS.map((p, i) =>
+    `<button class="bn-tile" data-border="${i}"><b>${esc(p.label)}</b><span>${esc(p.note)}・撳即規劃</span></button>`).join("");
+  const eg = $("#event-grid");
+  if (eg) eg.innerHTML = EVENT_VENUES.map((v, i) => {
+    const near = S.data.rail ? nearbyStops(v, 200).filter(s => ["mtr", "lrt"].includes(s.mode))
+      .filter((s, j, a) => a.findIndex(x => x.tc === s.tc) === j).slice(0, 3) : [];
+    return `<div class="card" style="margin:8px 0"><b>${esc(v.label)}</b>
+      <div class="muted small">附近站：${near.length ? near.map(s => `${esc(s.tc)}（${L.fmtDist(s.dist)}）`).join("・") : "載入索引後顯示"}</div>
+      <div class="chips"><button data-event-go="${i}">去場館</button>
+      <button data-event-home="${i}">散場返屋企／目前位置</button></div></div>`;
+  }).join("");
+}
+async function renderEmergency() {
+  const el = $("#emergency-line"); if (!el) return;
+  if (!S.pos) { el.innerHTML = "未有定位——允許定位後顯示最近醫院／警署；緊急請打 999。"; return; }
+  const items = await loadPoi();
+  const hosp = L.nearestPoi(items, S.pos, ["hospital"], 3);
+  const pol = L.nearestPoi(items, S.pos, ["police"], 2);
+  const row = (p, ic) => `<div class="eta-row"><span class="route-no">${ic}</span>
+    <span class="eta-dest">${esc(p.label)}<small class="dist">${esc(p.sub || "")} · ${L.fmtDist(p.dist)}</small></span>
+    <span class="eta-times"><button class="chip" data-emg="${esc(p.label)}|${p.lat}|${p.lon}">最快路線</button></span></div>`;
+  el.innerHTML = (hosp.map(p => row(p, "🏥")).join("") + pol.map(p => row(p, "👮")).join("")) ||
+    "附近設施資料暫時取唔到；緊急請打 999。";
+}
+function loadExtras() { loadFerry(); loadJti(); renderBorderEvent(); renderEmergency(); }
+/* ETA 穩定性：記住同一班車首次預計時刻，漂移大標波動（本機觀察，唔係官方評分） */
+const etaSeen = new Map();
+function stabilityBadge(e) {
+  if (!e || !e.eta) return "";
+  const epoch = new Date(e.eta).getTime();
+  const key = e.mode + "|" + e.route + "|" + (e.destTc || "") + "|" + Math.round(epoch / 600000);
+  const prev = etaSeen.get(key);
+  if (!prev) { etaSeen.set(key, epoch); return ""; }
+  const drift = L.etaDriftSec(prev, epoch);
+  if (Math.abs(drift) > 60) etaSeen.set(key, epoch);
+  const lv = L.etaStabilityLabel(drift);
+  if (lv === "volatile") return ` <span class="mode-badge" title="本機觀察：預計時刻漂移 ${drift} 秒">⚠ 班次波動</span>`;
+  if (lv === "slight") return ` <span class="mode-badge" title="本機觀察：預計時刻漂移 ${drift} 秒">班次微調</span>`;
+  return "";
+}
+/* 收藏路線出門提醒（前景）：收藏路線下一班入提醒窗就彈一次 */
+async function checkFavReminders() {
+  if (!S.notify || document.hidden) return;
+  const mins = store.get("favRemindMins", 0); if (!mins) return;
+  for (const f of (S.favs || []).filter(x => x.type === "route").slice(0, 6)) {
+    try {
+      const info = routeInfo(f.op, f.route, f.dir || "O", f.serviceType || 1);
+      if (!info || !info.stops.length) continue;
+      const list = await routeStopEta(f.op, f.route, f.dir || "O", f.serviceType || 1, info.stops[0]);
+      const next = list.find(e => L.displayMins(e) !== null && L.displayMins(e) <= mins);
+      if (next) notifyOnce("fav-" + f.op + f.route + next.eta, "⭐ 收藏路線提醒",
+        `${f.route} 下一班 ${L.fmtEta(L.displayMins(next), S.lang)}（由${info.stops[0].tc}開出，前景提醒）`, "#home");
+    } catch {}
+  }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-border]"); if (b) { planBetween(null, BORDER_PTS[+b.dataset.border]); return; }
+  const g = e.target.closest("[data-event-go]"); if (g) { planBetween(null, EVENT_VENUES[+g.dataset.eventGo]); return; }
+  const h = e.target.closest("[data-event-home]");
+  if (h) { const hp = homePlace();
+    planBetween(EVENT_VENUES[+h.dataset.eventHome],
+      hp ? { label: hp.name, lat: hp.lat, lon: hp.lon } : (S.pos ? { label: "目前定位", ...S.pos } : EVENT_VENUES[+h.dataset.eventHome]));
+    if (!hp && !S.pos) toast("未設定屋企／未有定位，請喺規劃改終點"); return; }
+  const em = e.target.closest("[data-emg]");
+  if (em) { const [label, lat, lon] = em.dataset.emg.split("|");
+    planBetween(null, { label, lat: +lat, lon: +lon }); return; }
+  if (e.target.closest("#flight-go")) {
+    const ft = $("#flight-time").value, buf = +$("#flight-buffer").value;
+    const arriveBy = L.airportArriveBy(ft, buf);
+    if (!arriveBy) { toast("請先揀航班起飛時間"); return; }
+    $("#plan-time-mode").value = "arrive"; $("#plan-time").value = arriveBy;
+    toast(`航班 ${ft}・預留 ${buf} 分鐘・最遲 ${arriveBy} 到機場，計緊幾時出門`);
+    planBetween(null, AIRPORT_PT);
+  }
+});
 
 /* ---------- 附近生活（停車場/AQHI/EV/口岸/小巴/尾班）摺疊，首屏唔加長 ---------- */
 const AQHI_STATIONS=[["Central/Western","中西區",22.285,114.144],["Eastern","東區",22.282,114.219],["Kwun Tong","觀塘",22.313,114.226],["Sham Shui Po","深水埗",22.330,114.159],["Kwai Chung","葵涌",22.357,114.130],["Tsuen Wan","荃灣",22.371,114.114],["Yuen Long","元朗",22.445,114.022],["Tuen Mun","屯門",22.391,113.977],["Tung Chung","東涌",22.289,113.944],["Tai Po","大埔",22.451,114.164],["Sha Tin","沙田",22.376,114.184],["Tap Mun","塔門",22.471,114.361],["Causeway Bay","銅鑼灣",22.280,114.185],["Central","中環",22.282,114.158],["Mong Kok","旺角",22.322,114.168],["Tseung Kwan O","將軍澳",22.318,114.260],["Southern","南區",22.247,114.160],["North","北區",22.496,114.128]];
@@ -3282,7 +3455,7 @@ async function loadNearbyLife(){
     const lu=parks.find(x=>x.v&&x.v.last);
     $("#carpark-src").textContent="運輸署停車場空位開放數據"+(lu?"・更新 "+String(lu.v.last).slice(0,16).replace("T"," "):"")+"・充電只表示設有設施，唔係即時充電空位";
   }catch(e){$("#carpark-grid").textContent="停車場空位暫時取唔到（運輸署開放數據）";}
-  renderLastTrain();
+  renderLastTrain(); loadExtras();
 }
 function renderLastTrain(){
   const el=$("#lasttrain-line"); if(!el)return;
@@ -3472,7 +3645,8 @@ async function init() {
       <p>${esc(e.message)}</p><p class="fineprint">請檢查網絡後重新整理；離線時會顯示上次結果並標時間。</p>`;
   }
   renderPlaces(); renderFavList();
-  (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => loadData("fares").catch(() => {})); // 車費索引閒置預載，規劃唔使等
+  (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { loadData("fares").catch(() => {}); loadPoi(); }); // 車費＋POI 索引閒置預載，搜尋/規劃唔使等
+  setInterval(checkFavReminders, 60000);
   await requestLocation();
   renderMorning();
   console.info("TransitPulse cold start ms", Math.round(performance.now() - t0));

@@ -494,3 +494,8 @@ button{min-height:44px}
 .tile-eta{margin-top:2px}
 .tile-dest{flex:1 1 3.4em;min-width:0}
 .tile-mins{margin-left:auto}
+/* 長者一掣模式：收起次要內容，只留搜尋/附近到站/大掣/底欄 */
+html[data-elder="1"] #nearby-life,html[data-elder="1"] .map-card,html[data-elder="1"] #morning-card,
+html[data-elder="1"] .tools,html[data-elder="1"] #places-row,html[data-elder="1"] .home-controls{display:none!important}
+html[data-elder="1"] .bigbtn{min-height:64px;font-size:1.25rem}
+html[data-elder="1"] #bottomnav button{min-height:64px;font-size:1.05rem}

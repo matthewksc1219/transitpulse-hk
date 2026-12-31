@@ -80,7 +80,7 @@
     <div id="nearby-list" aria-live="polite"></div>
     <div id="fav-list" hidden></div>
     <details class="card" id="nearby-life">
-      <summary><b data-i18n="nearbyLife">附近生活</b> <span class="muted small">停車場・充電・空氣・口岸・小巴・尾班（摺疊，唔佔首屏）</span></summary>
+      <summary><b data-i18n="nearbyLife">附近生活</b> <span class="muted small">渡輪・路面・機場・口岸・活動・緊急・停車場・尾班（摺疊，唔佔首屏）</span></summary>
       <div id="nearby-life-body">
         <h3>🌫 空氣質素 AQHI</h3><div id="aqhi-line">載入緊…</div>
         <h3>🅿 附近停車場空位</h3><div id="carpark-grid" class="bn-grid">載入緊…</div><div class="muted small" id="carpark-src"></div>
@@ -101,6 +101,20 @@
           <button class="bn-tile" data-airport="E21"><b>機場巴士 E21</b><span>搜尋路線同到站</span></button>
           <a class="bn-tile" href="https://www.hongkongairport.com/" target="_blank" rel="noopener"><b>香港國際機場</b><span>航班官方資訊</span></a>
         </div>
+        <h3>⛴ 渡輪即時到站（新渡輪／港九小輪）</h3><div id="ferry-line">展開載入緊…</div>
+        <div class="muted small">新渡輪／港九小輪官方即時 ETA（約每分鐘更新）；天星小輪只有時間表、電車只有站表路線表，未有官方即時 ETA，唔估分鐘——<a href="https://www.starferry.com.hk/" target="_blank" rel="noopener">天星小輪官方</a>・<a href="https://hktramways.com/" target="_blank" rel="noopener">香港電車官方</a></div>
+        <h3>🚗 路面行車時間（運輸署指標）</h3><div id="jti-line">展開載入緊…</div>
+        <h3>✈ 機場模式：航班倒推幾時出門</h3>
+        <div class="search-row"><input id="flight-time" type="time" aria-label="航班起飛時間">
+          <select id="flight-buffer" aria-label="預留時間" style="font:inherit;padding:10px;border-radius:999px">
+            <option value="120">預留 2 小時</option><option value="180" selected>預留 3 小時</option><option value="90">預留 1.5 小時</option></select>
+          <button class="chip" id="flight-go">倒推路線</button></div>
+        <div class="muted small">輸入起飛時間，按預留倒推最遲到機場時間，再用最佳路線計幾時出門；航班狀態以機管局官方為準</div>
+        <h3>🌉 口岸模式</h3><div id="border-grid" class="bn-grid"></div>
+        <div class="muted small">撳口岸即規劃去嗰度（尾班警告喺方案入面顯示）；即時輪候未有核實開放數據，唔估數字</div>
+        <h3>🎤 大型活動散場（啟德／紅館／亞博）</h3><div id="event-grid"></div>
+        <h3>🚨 緊急：附近醫院／警署</h3><div id="emergency-line">展開載入緊…</div>
+        <div class="muted small">緊急情況請打 <a href="tel:999">999</a>；呢度只幫手搵最近設施同路線，唔取代緊急服務</div>
         <h3>🌙 首尾班一覽（收藏路線）</h3><div id="lasttrain-line"></div>
       </div>
     </details>
