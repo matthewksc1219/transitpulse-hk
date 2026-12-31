@@ -105,3 +105,72 @@ t("joint merge does not eat NLB/GMB same-number routes", () => {
   ]);
   assert.strictEqual(out.length, 3);
 });
+
+t("searchScore ranking exact>prefix>contains>fuzzy", () => {
+  assert(L.searchScore("何福堂書院", ["何福堂書院"]) === 100);
+  assert(L.searchScore("何福堂", ["何福堂書院"]) > L.searchScore("福堂", ["何福堂書院"]));
+  assert(L.searchScore("福堂", ["中華基督教會何福堂書院"]) >= 60);
+  assert(L.searchScore("何福堂書完", ["何福堂書院"]) >= 50); // 錯別字相近
+  assert.strictEqual(L.searchScore("qqqqq", ["何福堂書院"]), 0);
+});
+t("searchScore trad/simp + english initials", () => {
+  assert(L.searchScore("天水围", ["天水圍站"]) >= 80); // 簡體打繁體名
+  assert(L.searchScore("天水圍", ["天水围站"]) >= 80);
+  assert(L.searchScore("tsw", ["Tin Shui Wai Station"]) >= 50);
+  assert(L.searchScore("tin shui", ["Tin Shui Wai Station"]) >= 60);
+});
+t("classifyPlace school/estate/mall/station", () => {
+  assert.strictEqual(L.classifyPlace("中華基督教會何福堂書院").type, "school");
+  assert.strictEqual(L.classifyPlace("天瑞邨").type, "estate");
+  assert.strictEqual(L.classifyPlace("屯門市廣場").type, "mall");
+  assert.strictEqual(L.classifyPlace("何福堂中心").type, "centre");
+});
+t("parseAls 何福堂 fixture: school with district+street, dedupe", () => {
+  const mk = (name, street, no, lat, lon, score) => ({ Address: { PremisesAddress: {
+    ChiPremisesAddress: { ChiDistrict: { DcDistrict: "屯門區" },
+      ChiStreet: { StreetName: street, BuildingNoFrom: no }, BuildingName: name },
+    EngPremisesAddress: { BuildingName: "X", EngDistrict: { DcDistrict: "TUEN MUN DISTRICT" },
+      EngStreet: { StreetName: "CASTLE PEAK ROAD", BuildingNoFrom: no } },
+    GeospatialInformation: { Latitude: String(lat), Longitude: String(lon) } } },
+    ValidationInformation: { Score: score } });
+  const d = { SuggestedAddress: [
+    mk("何福堂中心", "青山公路新墟段", "28", 22.3972, 113.97841, 62),
+    mk("中華基督教會何福堂書院", "青山公路新墟段", "28", 22.39581, 113.97808, 55.46),
+    mk("中華基督教會何福堂書院", "青山公路新墟段", "28", 22.39581, 113.97808, 55.46),
+  ]};
+  const out = L.parseAls(d, "tc");
+  assert.strictEqual(out.length, 2); // 完全重複去重
+  const school = out.find(x => x.type === "school");
+  assert(school && school.label.includes("何福堂書院"));
+  assert(school.sub.includes("屯門區") && school.sub.includes("青山公路新墟段"));
+  assert(Math.abs(school.lat - 22.39581) < 1e-9);
+});
+t("ambiguousPlace same name far apart", () => {
+  const a = { label: "何福堂書院", lat: 22.3958, lon: 113.9781 };
+  const b = { label: "何福堂書院", lat: 22.30, lon: 114.17 };
+  const c = { label: "何福堂中心", lat: 22.3972, lon: 113.9784 };
+  assert(L.ambiguousPlace([a, b], "何福堂書院"));
+  assert(!L.ambiguousPlace([a, c], "何福堂書院"));
+});
+t("mergeNearbyStops same-mode same-name opposite stops merge", () => {
+  const cards = L.mergeNearbyStops([
+    { key: "mtrbus:a", mode: "mtrbus", tc: "港鐵兆康站 (北)", en: "MTR Siu Hong Station (North)", lat: 22.4134, lon: 113.97902, dist: 264 },
+    { key: "mtrbus:b", mode: "mtrbus", tc: "港鐵兆康站 (北)", en: "MTR Siu Hong Station (North)", lat: 22.41357, lon: 113.9791, dist: 284 },
+    { key: "mtrbus:c", mode: "mtrbus", tc: "欣田邨", en: "Yan Tin Estate", lat: 22.41435, lon: 113.97701, dist: 340 },
+    { key: "mtrbus:d", mode: "mtrbus", tc: "欣田邨", en: "Yan Tin Estate", lat: 22.414291, lon: 113.977143, dist: 349 },
+  ]);
+  assert.strictEqual(cards.length, 2);
+  assert.strictEqual(cards[0].stops.length, 2);
+});
+t("LRT flip phase: official minute flips ~:15, not fetch+60s (2026-12-31 poll fixture)", () => {
+  // 實測：13:38:40 官方 705=8分鐘；13:39:25 官方已 7；13:40:31 官方 6；13:41:38 官方 5
+  const t0 = Date.parse("2026-12-31T13:38:40+08:00");
+  const e = { minsAtFetch: 8, fetchedAt: t0, flipPhaseMs: L.lrtFlipPhaseMs("2026-12-31 13:38:40") };
+  assert.strictEqual(e.flipPhaseMs, 25000);
+  assert.strictEqual(L.displayMins(e, Date.parse("2026-12-31T13:39:25+08:00")), 7);
+  assert.strictEqual(L.displayMins(e, Date.parse("2026-12-31T13:40:31+08:00")), 6);
+  assert.strictEqual(L.displayMins(e, Date.parse("2026-12-31T13:41:38+08:00")), 5);
+  // 舊模型（無相位）喺 13:39:25 仍顯示 8，多官方 1 分鐘
+  assert.strictEqual(L.displayMins({ minsAtFetch: 8, fetchedAt: t0 },
+    Date.parse("2026-12-31T13:39:25+08:00")), 8);
+});
